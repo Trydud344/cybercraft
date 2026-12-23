@@ -1,3 +1,5 @@
+import { TeamCarousel } from './TeamCarousel'
+
 const sections = {
   Team: {
     lead: 'We build robots together, from the first sketch to the last practice run.',
@@ -33,15 +35,15 @@ export const labels = ['Robot', ...Object.keys(sections)] as const
 
 export function Sections({selected}: {selected: Section}) {
   return <div className="sections">
-    {Object.entries(sections).map(([name, section], index) => (
+    {Object.entries(sections).map(([name, section]) => (
       <article key={name} aria-label={name} inert={name !== selected}
         data-current={name === selected} tabIndex={0}>
         <div className="section-inner">
-          <div className="section-index">Cybercraft <span>/</span> 0{index+1}</div>
           <div className="section-intro">
             <h2>{name}</h2>
             <p>{section.lead}</p>
           </div>
+          {name === 'Team' && name === selected && <TeamCarousel roles={section.rows.map(([heading]) => heading)} />}
           {section.rows.map(([heading, copy]) => (
             <section key={heading}>
               <h3>{heading}</h3>

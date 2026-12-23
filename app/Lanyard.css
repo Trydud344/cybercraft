@@ -1,0 +1,53 @@
+.lanyard {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.lanyard-canvas {
+  position: absolute;
+  top: 0;
+  pointer-events: none;
+  width: 100%;
+  height: 100%;
+}
+
+.lanyard-handle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  cursor: grab;
+  touch-action: none;
+  border-radius: 7%;
+}
+
+.lanyard-handle:active {
+  cursor: grabbing;
+}
+
+.lanyard:has(.lanyard-canvas) .lanyard-fallback {
+  display: none;
+}
+
+.lanyard-fallback {
+  position: absolute;
+  top: 29.6%;
+  left: 50%;
+  height: 64%;
+  aspect-ratio: 1.6 / 2.25;
+  transform: translateX(-50%);
+  border-radius: 0.65rem;
+  background: var(--badge-color);
+}
+
+.lanyard-fallback::before {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  left: 43.5%;
+  width: 13%;
+  height: 55%;
+  background: var(--strap-color);
+  border-bottom: 0.45rem solid #aebacb;
+}
