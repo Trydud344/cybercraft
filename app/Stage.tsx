@@ -12,7 +12,20 @@ const water = new Plane(new Vector3(0,1,0),0)
 
 const meteorInterval = 10
 
-function Environment() {
+type ReadyProps = { onReady?: () => void }
+
+function FirstFrame({onReady}: Required<ReadyProps>) {
+  const reported = useRef(false)
+  // Run after the bloom composer's render pass (priority 1).
+  useFrame(()=>{
+    if (reported.current) return
+    reported.current = true
+    document.fonts.ready.then(onReady)
+  }, 2)
+  return null
+}
+
+function Environment({onReady}: ReadyProps) {
   const {gl,camera,setFrameloop,invalidate} = useThree()
   // Keep the camera and assets mounted, but stop rendering once the slide
   // has carried the entire canvas outside the viewport.
@@ -79,7 +92,10 @@ function Environment() {
     }
   },[gl,camera,uniforms])
   return <>
-  <Suspense fallback={null}><Robot reflection={reflection}/></Suspense>
+  <Suspense fallback={null}>
+    <Robot reflection={reflection}/>
+    {onReady && <FirstFrame onReady={onReady}/>}
+  </Suspense>
   <mesh name="water" frustumCulled={false} renderOrder={-1}>
     <planeGeometry args={[2,2]} />
     <shaderMaterial ref={material} {...{uniforms,vertexShader,fragmentShader}} depthWrite={false}/>
@@ -87,11 +103,11 @@ function Environment() {
   </>
 }
 
-export default function Stage({onExplore}:StageProps){
+export default function Stage({onExplore, onReady}:StageProps & ReadyProps){
   return <Canvas flat dpr={[1,1.6]} gl={{antialias:false,alpha:false}}
     camera={{position:[0,.82,6],fov:48,near:.05,far:500}} fallback={<div/>}>
     <CameraRig onExplore={onExplore}/>
-    <Environment/>
+    <Environment onReady={onReady}/>
     <EffectComposer multisampling={4}>
       <Bloom intensity={.24} luminanceThreshold={.55} mipmapBlur/>
     </EffectComposer>

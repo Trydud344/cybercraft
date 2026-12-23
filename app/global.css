@@ -2,6 +2,46 @@
 body {background:radial-gradient(ellipse 32% 9% at 67% 65%, #ffe1b9, #182338 35%, transparent),#030610}
 
 html {scroll-snap-type: y mandatory; scrollbar-width: none}
+html:has(.scene-loader[data-ready="false"]) {overflow: hidden}
+
+.scene-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  background: #000;
+  transition: opacity 850ms ease-in-out, visibility 850ms;
+}
+.scene-loader[data-ready="true"] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.loader-orbit {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  filter: drop-shadow(0 0 7px #90baff80);
+  transition: opacity 300ms ease-out;
+}
+.loader-orbit::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(#93bcff20 20%, #8ab7ff80 75%, #fff);
+  mask: radial-gradient(closest-side, transparent 91%, black 95%);
+  animation: orbit 1.15s linear infinite;
+}
+.scene-loader[data-ready="true"] .loader-orbit {opacity: 0}
+.scene-loader[data-ready="true"] .loader-orbit::before {animation-play-state: paused}
+@keyframes orbit {to {transform: rotate(1turn)}}
+@media (prefers-reduced-motion: reduce) {
+  .loader-orbit::before {animation: none}
+  .scene-loader, .loader-orbit {transition-duration: 150ms}
+}
+
 .snap-point {height: 88px; scroll-snap-align: start}
 .snap-point + .snap-point {height: 100dvh; scroll-snap-align: end}
 .scene-nav {

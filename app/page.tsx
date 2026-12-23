@@ -12,6 +12,7 @@ const items = labels.map(label => ({label, href: '#' + label.toLowerCase()}))
 const Stage = dynamic(() => import('./Stage'), {ssr:false})
 
 export default function Home() {
+  const [ready, setReady] = useState(false)
   const [exploring, setExploring] = useState(false)
   const [reading, setReading] = useState(false)
   const [selected, setSelected] = useState<Section>('Team')
@@ -72,14 +73,17 @@ export default function Home() {
   }
 
   return <main data-reading={reading}>
+    <div className="scene-loader" data-ready={ready} role="status" aria-label="Loading" aria-hidden={ready}>
+      <span className="loader-orbit" />
+    </div>
     <div className="snap-point" />
     <div className="snap-point" />
-    <div className="fixed inset-0 overflow-clip">
+    <div className="fixed inset-0 overflow-clip" inert={!ready}>
       <div className="scene-track" ref={track}>
         <div className="absolute inset-0 touch-manipulation" inert={reading}
           onTouchStartCapture={handleTouch} onTouchMoveCapture={handleTouch}
           onTouchEndCapture={handleTouch} onTouchCancelCapture={cancelTap}>
-          <Stage onExplore={setExploring}/>
+          <Stage onExplore={setExploring} onReady={ready ? undefined : () => setReady(true)}/>
           <Ambience ref={ambience} active={exploring && !reading}/>
           <h1 className="hero-title" data-exploring={exploring}>Cybercraft</h1>
           <button className="scene-nav" onClick={toggleMode}>
