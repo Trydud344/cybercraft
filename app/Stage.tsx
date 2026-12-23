@@ -1,0 +1,99 @@
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { Robot } from "./Robot"
+import { CameraRig, type StageProps } from "./CameraRig"
+import { useFBO } from '@react-three/drei'
+import { Bloom, EffectComposer } from '@react-three/postprocessing'
+import { ShaderMaterial, Plane, Raycaster, Vector2, Vector3 } from 'three'
+import { Suspense, useRef, useMemo, useEffect } from 'react'
+import { makeSky } from './stars'
+import { vertexShader, fragmentShader } from './ocean'
+
+const water = new Plane(new Vector3(0,1,0),0)
+
+const meteorInterval = 10
+
+function Environment() {
+  const {gl,camera,setFrameloop,invalidate} = useThree()
+  // Keep the camera and assets mounted, but stop rendering once the slide
+  // has carried the entire canvas outside the viewport.
+  useEffect(()=>{
+    const observer = new IntersectionObserver(([entry])=>{
+      setFrameloop(entry.intersectionRatio > 0 ? 'always' : 'demand')
+      if (entry.intersectionRatio > 0) invalidate()
+    }, {threshold: .001})
+    observer.observe(gl.domElement)
+    return ()=>observer.disconnect()
+  },[gl,setFrameloop,invalidate])
+  const reflection = useFBO(768,512)
+  const material = useRef<ShaderMaterial>(null!)
+  const duration = useRef(1)
+  const nextMeteor = useRef(0)
+  const uniforms = useMemo(()=>({
+    reflection:{value:reflection.texture}, sky:{value:makeSky()}, time:{value:0},
+    meteorStart:{value:new Vector3()}, meteorEnd:{value:new Vector3()},
+    meteorProgress:{value:1},
+    drops:{value:Array.from({length:12},()=>new Vector3(0,0,-10))},
+    aspect:{value:1}
+  }),[])
+  useFrame(({size},dt)=>{
+    const u = material.current.uniforms
+    u.time.value += Math.min(dt,.1)
+    u.aspect.value = size.width/size.height
+    const now = u.time.value
+    u.meteorProgress.value += Math.min(dt,.1) / duration.current
+    if (!nextMeteor.current) nextMeteor.current = now + meteorInterval * (.22 + Math.random()*.4)
+    if (now < nextMeteor.current) return
+    nextMeteor.current = now + meteorInterval * (.57 + Math.random()*.86)
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+
+    // Pick a short diagonal in the visible sky, then anchor it in world space.
+    const sign = Math.random() < .5 ? -1 : 1
+    const x = (Math.random()-.5)*.8
+    const y = .68 + Math.random()*.19
+    const span = sign*Math.min(.92, (.58+Math.random()*.36)/u.aspect.value)
+    const start = u.meteorStart.value.set(x-span/2,y,0).unproject(camera).sub(camera.position).normalize()
+    const end = u.meteorEnd.value.set(x+span/2,y-(.16+Math.random()*.18),0).unproject(camera).sub(camera.position).normalize()
+    if (end.y < .025 || start.y <= end.y) return
+    u.meteorProgress.value = 0
+    duration.current = .72 + Math.random()*.38
+  })
+  useEffect(()=>{
+    const ray = new Raycaster()
+    const hit = new Vector3()
+    let last = -1, index = 0
+    function disturb(e:PointerEvent) {
+      const now = material.current.uniforms.time.value
+      if(e.type==='pointermove' && (e.buttons || now-last<.085)) return
+      ray.setFromCamera(new Vector2(2*e.clientX/innerWidth-1,1-2*e.clientY/innerHeight),camera)
+      if(!ray.ray.intersectPlane(water,hit) || hit.distanceTo(camera.position)>90) return
+      material.current.uniforms.drops.value[index++%12].set(hit.x,hit.z,now)
+      last = now
+    }
+    const canvas = gl.domElement
+    canvas.addEventListener('pointermove',disturb)
+    canvas.addEventListener('pointerdown',disturb)
+    return ()=>{
+      canvas.removeEventListener('pointermove',disturb)
+      canvas.removeEventListener('pointerdown',disturb)
+      uniforms.sky.value.dispose()
+    }
+  },[gl,camera,uniforms])
+  return <>
+  <Suspense fallback={null}><Robot reflection={reflection}/></Suspense>
+  <mesh name="water" frustumCulled={false} renderOrder={-1}>
+    <planeGeometry args={[2,2]} />
+    <shaderMaterial ref={material} {...{uniforms,vertexShader,fragmentShader}} depthWrite={false}/>
+  </mesh>
+  </>
+}
+
+export default function Stage({onExplore}:StageProps){
+  return <Canvas flat dpr={[1,1.6]} gl={{antialias:false,alpha:false}}
+    camera={{position:[0,.82,6],fov:48,near:.05,far:500}} fallback={<div/>}>
+    <CameraRig onExplore={onExplore}/>
+    <Environment/>
+    <EffectComposer multisampling={4}>
+      <Bloom intensity={.24} luminanceThreshold={.55} mipmapBlur/>
+    </EffectComposer>
+  </Canvas>
+}

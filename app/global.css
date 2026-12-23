@@ -1,0 +1,72 @@
+@import "tailwindcss";
+body {background:radial-gradient(ellipse 32% 9% at 67% 65%, #ffe1b9, #182338 35%, transparent),#030610}
+
+html {scroll-snap-type: y mandatory; scrollbar-width: none}
+.snap-point {height: 88px; scroll-snap-align: start}
+.snap-point + .snap-point {height: 100dvh; scroll-snap-align: end}
+.scene-nav {
+  position: absolute;
+  bottom: max(4vh, env(safe-area-inset-bottom));
+  left: 5vw;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  color: #d7dfee;
+  text-shadow: 0 1px 5px #020510;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+.scene-nav:hover {color: white}
+.touch-hint {display: none}
+@media (pointer: coarse) {
+  button.scene-nav:not(:focus-visible) {opacity: 0; pointer-events: none}
+  .touch-hint {
+    display: flex;
+    inset-inline: 0;
+    justify-content: center;
+    pointer-events: none;
+  }
+  button.scene-nav:focus-visible + .touch-hint {display: none}
+}
+
+body {font-family: "Space Grotesk Variable", sans-serif}
+.hero-title {
+  position: absolute;
+  pointer-events: none;
+  left: 5vw;
+  top: 39%;
+  margin-left: -.06em;
+  transform: translateY(-50%);
+  color: #f3f6fd;
+  font: 400 min(7vw,15vh)/1 var(--font-opencode), monospace;
+  text-align: left;
+  text-shadow: 0 0 .45em #b8d7ff21;
+  transition: opacity .25s ease;
+}
+.hero-title[data-exploring="true"] {opacity: 0}
+@media (max-aspect-ratio: 7/5) {
+  .hero-title {top: 27%; font-size: min(14.5vw, 14vh)}
+}
+@media (max-width: 900px) {
+  .hero-title {
+    top: 27%;
+    inset-inline: 0;
+    margin-left: 0;
+    text-align: center;
+  }
+}
+@supports (animation-timeline: scroll()) {
+  .hero-title {
+    animation: title-exit linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0% 40%;
+  }
+  @keyframes title-exit {
+    from {opacity: 1}
+    to {opacity: 0}
+  }
+}
