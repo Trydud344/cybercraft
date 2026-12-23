@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic'
 import { useRef, useState, type TouchEvent } from 'react'
-import { Ambience } from './Ambience'
+import { Ambience, type AmbienceHandle } from './Ambience'
 import { labels, Sections, type Section } from './Sections'
 import './sections.css'
 
@@ -16,11 +16,13 @@ export default function Home() {
   const [reading, setReading] = useState(false)
   const [selected, setSelected] = useState<Section>('Team')
   const track = useRef<HTMLDivElement>(null)
+  const ambience = useRef<AmbienceHandle>(null)
 
   const touchStart = useRef<TouchEvent | null>(null)
   const previousTap = useRef<{x:number, y:number, time:number} | null>(null)
 
   function toggleMode() {
+    if (!exploring) ambience.current?.requestAudio()
     window.scrollTo({
       top: exploring ? 0 : document.documentElement.scrollHeight,
       behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
@@ -78,7 +80,7 @@ export default function Home() {
           onTouchStartCapture={handleTouch} onTouchMoveCapture={handleTouch}
           onTouchEndCapture={handleTouch} onTouchCancelCapture={cancelTap}>
           <Stage onExplore={setExploring}/>
-          <Ambience active={exploring && !reading}/>
+          <Ambience ref={ambience} active={exploring && !reading}/>
           <h1 className="hero-title" data-exploring={exploring}>Cybercraft</h1>
           <button className="scene-nav" onClick={toggleMode}>
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 
 const track = (process.env.NEXT_PUBLIC_BASE_PATH || '') + '/cosmic-city.mp3'
 
@@ -18,7 +18,10 @@ function createPlayer() {
   let attempt = 0
 
   return {
-    play(onBlocked: () => void) {
+    unlock() {
+      void context.resume().catch(() => {})
+    },
+    play(onPlaying: () => void, onBlocked: () => void) {
       window.clearTimeout(pauseTimer)
       const id = ++attempt
       const failed = () => {
@@ -35,7 +38,9 @@ function createPlayer() {
         }, 700)
       }
       Promise.all([context.resume(), audio.play()]).then(() => {
-        if (id === attempt) gain.gain.setTargetAtTime(.42, context.currentTime, .35)
+        if (id !== attempt) return
+        gain.gain.setTargetAtTime(.42, context.currentTime, .35)
+        onPlaying()
       }, failed)
     },
     pause() {
@@ -55,21 +60,33 @@ function createPlayer() {
   }
 }
 
-export function Ambience({active}: {active: boolean}) {
-  const player = useRef<ReturnType<typeof createPlayer> | null>(null)
-  const [muted, setMuted] = useState(false)
-  const [blocked, setBlocked] = useState(false)
+export type AmbienceHandle = {requestAudio: () => void}
 
-  function start() {
+export function Ambience({active, ref}: {active: boolean, ref: Ref<AmbienceHandle>}) {
+  const player = useRef<ReturnType<typeof createPlayer> | null>(null)
+  const muted = useRef(false)
+  const [playing, setPlaying] = useState(false)
+
+  const start = useCallback(() => {
     player.current ??= createPlayer()
-    setBlocked(false)
-    player.current.play(() => setBlocked(true))
-  }
+    player.current.play(() => setPlaying(true), () => setPlaying(false))
+  }, [])
+
+  useImperativeHandle(ref, () => ({
+    requestAudio() {
+      if (muted.current) return
+      player.current ??= createPlayer()
+      player.current.unlock()
+    }
+  }), [])
 
   useEffect(() => {
-    if (active && !muted) start()
-    else player.current?.pause()
-  }, [active, muted])
+    if (active && !muted.current) start()
+    else {
+      player.current?.pause()
+      setPlaying(false)
+    }
+  }, [active, start])
 
   useEffect(() => () => {
     player.current?.dispose()
@@ -77,18 +94,22 @@ export function Ambience({active}: {active: boolean}) {
   }, [])
 
   if (!active) return null
-  const silent = blocked || muted
+  const label = playing ? 'Mute ambience' : 'Play ambience'
   return <button type="button" className="sound-toggle"
-    aria-label={silent ? 'Play ambience' : 'Mute ambience'}
+    aria-label={label} title={label}
     onClick={() => {
-      if (blocked && !muted) start()
-      else setMuted(!muted)
+      muted.current = playing
+      if (playing) {
+        player.current?.pause()
+        setPlaying(false)
+      } else {
+        start()
+      }
     }}>
-    {blocked && <span>Play sound</span>}
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
       strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M3 9h4l5-4v14l-5-4H3z"/>
-      <path d={silent ? 'm16 10 5 5m0-5-5 5' : 'M16 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12'}/>
+      <path d={playing ? 'M16 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12' : 'm16 10 5 5m0-5-5 5'}/>
     </svg>
   </button>
 }

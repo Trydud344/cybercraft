@@ -75,19 +75,16 @@ body {font-family: "Space Grotesk Variable", sans-serif}
   position: absolute;
   bottom: max(4vh, env(safe-area-inset-bottom));
   right: 5vw;
-  display: flex;
-  align-items: center;
-  gap: 9px;
+  display: grid;
+  place-items: center;
+  min-width: 44px;
   min-height: 44px;
-  padding: 0 12px;
-  background: #0c0e13cc;
-  border: 1px solid #c5cbd22b;
-  border-radius: 24px;
   color: #e4e6eb;
-  font-size: 13px;
   cursor: pointer;
 }
-.sound-toggle:hover {background: #232733}
+.sound-toggle svg {filter: drop-shadow(0 1px 5px #020510)}
+.sound-toggle:hover {color: white}
+.sound-toggle:focus-visible {outline: 1px solid currentColor; outline-offset: -4px}
 @media (pointer: coarse) {
   .sound-toggle {top: max(29px, env(safe-area-inset-top)); bottom: auto}
 }
