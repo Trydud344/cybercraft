@@ -2,6 +2,7 @@
 
 import dynamic from 'next/dynamic'
 import { useRef, useState, type TouchEvent } from 'react'
+import { Ambience } from './Ambience'
 import { labels, Sections, type Section } from './Sections'
 import './sections.css'
 
@@ -77,6 +78,7 @@ export default function Home() {
           onTouchStartCapture={handleTouch} onTouchMoveCapture={handleTouch}
           onTouchEndCapture={handleTouch} onTouchCancelCapture={cancelTap}>
           <Stage onExplore={setExploring}/>
+          <Ambience active={exploring && !reading}/>
           <h1 className="hero-title" data-exploring={exploring}>Cybercraft</h1>
           <button className="scene-nav" onClick={toggleMode}>
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
