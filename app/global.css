@@ -42,8 +42,9 @@ html:has(.scene-loader[data-ready="false"]) {overflow: hidden}
   .scene-loader, .loader-orbit {transition-duration: 150ms}
 }
 
+html, body, main {height: 100%}
 .snap-point {height: 88px; scroll-snap-align: start}
-.snap-point + .snap-point {height: 100dvh; scroll-snap-align: end}
+.snap-point + .snap-point {height: 100%; scroll-snap-align: end}
 .scene-nav {
   position: absolute;
   bottom: max(4vh, env(safe-area-inset-bottom));
@@ -61,16 +62,25 @@ html:has(.scene-loader[data-ready="false"]) {overflow: hidden}
   text-transform: uppercase;
 }
 .scene-nav:hover {color: white}
-.touch-hint {display: none}
+/* OrbitControls writes inline touch-action on connect and dispose. */
+.robot-scene canvas {touch-action: pan-y !important}
+.robot-scene[data-exploring="true"] canvas {touch-action: none !important}
 @media (pointer: coarse) {
-  button.scene-nav:not(:focus-visible) {opacity: 0; pointer-events: none}
-  .touch-hint {
-    display: flex;
-    inset-inline: 0;
-    justify-content: center;
-    pointer-events: none;
+  /* Only the tap controls move the root scroll position on touch devices.
+     Section articles keep their own independent scrolling. */
+  html {overflow: hidden; overscroll-behavior: none}
+  .scene-nav {
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    padding: 0 20px;
+    border-radius: 999px;
+    border: 1px solid #d7dfee55;
+    background: #070e1dbd;
+    touch-action: manipulation;
   }
-  button.scene-nav:focus-visible + .touch-hint {display: none}
+  .robot-scene[data-exploring="true"] .scene-nav {display: none}
+  .scroll-prefix {display: none}
 }
 
 body {font-family: "Space Grotesk Variable", sans-serif}
@@ -91,7 +101,7 @@ body {font-family: "Space Grotesk Variable", sans-serif}
 @media (max-aspect-ratio: 7/5) {
   .hero-title {top: 27%; font-size: min(14.5vw, 14vh)}
 }
-@media (max-width: 900px) {
+@media (max-width: 900px) and (max-aspect-ratio: 7/5) {
   .hero-title {
     top: 27%;
     inset-inline: 0;

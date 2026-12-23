@@ -36,8 +36,9 @@ export function CameraRig({onExplore}:StageProps) {
 
   useFrame((_,dt)=>{
     if(!(camera instanceof PerspectiveCamera)) return
-    const range = document.documentElement.scrollHeight-innerHeight
-    const goal = MathUtils.clamp(scrollY/Math.max(1,range),0,1)
+    const range = document.documentElement.scrollHeight-document.documentElement.clientHeight
+    // Scroll offsets can land a fractional CSS pixel short of the snap point.
+    const goal = range > 0 && scrollY >= range-1 ? 1 : MathUtils.clamp(scrollY/Math.max(1,range),0,1)
     const next = MathUtils.damp(progress.current,goal,9,dt)
     const t = progress.current = Math.abs(next-goal)<.002 ? goal : next
     if(free && goal>.998) return

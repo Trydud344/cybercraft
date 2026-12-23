@@ -4,7 +4,7 @@ import { CameraRig, type StageProps } from "./CameraRig"
 import { useFBO } from '@react-three/drei'
 import { Bloom, EffectComposer } from '@react-three/postprocessing'
 import { ShaderMaterial, Plane, Raycaster, Vector2, Vector3 } from 'three'
-import { Suspense, useRef, useMemo, useEffect } from 'react'
+import { Suspense, useRef, useMemo, useEffect, type RefObject } from 'react'
 import { makeSky } from './stars'
 import { vertexShader, fragmentShader } from './ocean'
 
@@ -13,6 +13,7 @@ const water = new Plane(new Vector3(0,1,0),0)
 const meteorInterval = 10
 
 type ReadyProps = { onReady?: () => void }
+type WaterProps = { ripple: RefObject<((x:number, y:number)=>void) | null> }
 
 function FirstFrame({onReady}: Required<ReadyProps>) {
   const reported = useRef(false)
@@ -25,7 +26,7 @@ function FirstFrame({onReady}: Required<ReadyProps>) {
   return null
 }
 
-function Environment({onReady}: ReadyProps) {
+function Environment({onReady, ripple}: ReadyProps & WaterProps) {
   const {gl,camera,setFrameloop,invalidate} = useThree()
   // Keep the camera and assets mounted, but stop rendering once the slide
   // has carried the entire canvas outside the viewport.
@@ -74,23 +75,29 @@ function Environment({onReady}: ReadyProps) {
     const ray = new Raycaster()
     const hit = new Vector3()
     let last = -1, index = 0
-    function disturb(e:PointerEvent) {
+    const canvas = gl.domElement
+    function drop(x:number, y:number) {
       const now = material.current.uniforms.time.value
-      if(e.type==='pointermove' && (e.buttons || now-last<.085)) return
-      ray.setFromCamera(new Vector2(2*e.clientX/innerWidth-1,1-2*e.clientY/innerHeight),camera)
+      const bounds = canvas.getBoundingClientRect()
+      ray.setFromCamera(new Vector2(2*(x-bounds.left)/bounds.width-1,1-2*(y-bounds.top)/bounds.height),camera)
       if(!ray.ray.intersectPlane(water,hit) || hit.distanceTo(camera.position)>90) return
       material.current.uniforms.drops.value[index++%12].set(hit.x,hit.z,now)
       last = now
     }
-    const canvas = gl.domElement
+    function disturb(e:PointerEvent) {
+      if(e.type==='pointermove' && (e.buttons || uniforms.time.value-last<.085)) return
+      drop(e.clientX,e.clientY)
+    }
+    ripple.current = drop
     canvas.addEventListener('pointermove',disturb)
     canvas.addEventListener('pointerdown',disturb)
     return ()=>{
+      ripple.current = null
       canvas.removeEventListener('pointermove',disturb)
       canvas.removeEventListener('pointerdown',disturb)
       uniforms.sky.value.dispose()
     }
-  },[gl,camera,uniforms])
+  },[gl,camera,uniforms,ripple])
   return <>
   <Suspense fallback={null}>
     <Robot reflection={reflection}/>
@@ -103,11 +110,11 @@ function Environment({onReady}: ReadyProps) {
   </>
 }
 
-export default function Stage({onExplore, onReady}:StageProps & ReadyProps){
+export default function Stage({onExplore, onReady, ripple}:StageProps & ReadyProps & WaterProps){
   return <Canvas flat dpr={[1,1.6]} gl={{antialias:false,alpha:false}}
     camera={{position:[0,.82,6],fov:48,near:.05,far:500}} fallback={<div/>}>
     <CameraRig onExplore={onExplore}/>
-    <Environment onReady={onReady}/>
+    <Environment ripple={ripple} onReady={onReady}/>
     <EffectComposer multisampling={4}>
       <Bloom intensity={.24} luminanceThreshold={.55} mipmapBlur/>
     </EffectComposer>

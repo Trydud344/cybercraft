@@ -17,6 +17,7 @@ export default function Home() {
   const [reading, setReading] = useState(false)
   const [selected, setSelected] = useState<Section>('Team')
   const track = useRef<HTMLDivElement>(null)
+  const ripple = useRef<((x:number, y:number)=>void) | null>(null)
   const ambience = useRef<AmbienceHandle>(null)
 
   const touchStart = useRef<TouchEvent | null>(null)
@@ -80,22 +81,27 @@ export default function Home() {
     <div className="snap-point" />
     <div className="fixed inset-0 overflow-clip" inert={!ready}>
       <div className="scene-track" ref={track}>
-        <div className="absolute inset-0 touch-manipulation" inert={reading}
+        <div className="robot-scene absolute inset-0 touch-manipulation" inert={reading} data-exploring={exploring}
           onTouchStartCapture={handleTouch} onTouchMoveCapture={handleTouch}
           onTouchEndCapture={handleTouch} onTouchCancelCapture={cancelTap}>
-          <Stage onExplore={setExploring} onReady={ready ? undefined : () => setReady(true)}/>
+          <Stage ripple={ripple} onExplore={setExploring} onReady={ready ? undefined : () => setReady(true)}/>
           <Ambience ref={ambience} active={exploring && !reading}/>
           <h1 className="hero-title" data-exploring={exploring}>Cybercraft</h1>
-          <button className="scene-nav" onClick={toggleMode}>
+          <button className="scene-nav" onClick={event => {
+            if (!exploring) {
+              const rect = event.currentTarget.getBoundingClientRect()
+              ripple.current?.(rect.left + rect.width/2, rect.top + rect.height/2)
+            }
+            toggleMode()
+          }}>
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
               className={exploring ? 'rotate-180' : ''} aria-hidden="true">
               <path d="M8 1v13m-5-5 5 5 5-5"/>
             </svg>
-            {exploring ? 'Back to intro' : 'Scroll to explore'}
+            {exploring ? 'Back to intro' : <>
+              <span><span className="scroll-prefix">Scroll to </span>Explore</span>
+            </>}
           </button>
-          <span className="scene-nav touch-hint">
-            {exploring ? 'Double tap to return' : 'Double tap to explore'}
-          </span>
         </div>
         <div className="absolute inset-x-0 top-full h-full" inert={!reading}>
           <Sections selected={selected}/>
