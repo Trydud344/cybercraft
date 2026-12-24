@@ -1,7 +1,8 @@
+import { useSun } from './useSun'
 import { useFBO } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
-import { MathUtils, ShaderMaterial, Vector3 } from 'three'
+import { useEffect, useMemo } from 'react'
+import { ShaderMaterial, Vector3 } from 'three'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 
 // Hillaire 2020, https://sebh.github.io/publications/egsr2020.pdf
@@ -108,14 +109,16 @@ void main(){
 }
 `
 
+const vertical=new Vector3(0,1,0)
+
 export function useAtmosphere(){
   const gl = useThree(s=>s.gl)
   const direct = useFBO(256,96,{depthBuffer:false})
   const indirect = useFBO(32,32,{depthBuffer:false})
   const view = useFBO(256,128,{depthBuffer:false})
   const sun = useMemo(()=>new Vector3(),[])
-  const target = useRef(.075)
-  const angle = useRef(target.current)
+  const position=useSun(gl.domElement)
+  const target=useMemo(()=>new Vector3(),[])
   const passes = useMemo(()=>{
     function pass(source:string){
       return new FullScreenQuad(new ShaderMaterial({
@@ -135,17 +138,9 @@ export function useAtmosphere(){
 
   useEffect(()=>{
     const canvas=gl.domElement
-    function wheel(event:WheelEvent){
-      if(event.ctrlKey || event.metaKey) return
-      event.preventDefault()
-      const unit=event.deltaMode===1 ? 16 : event.deltaMode===2 ? canvas.clientHeight : 1
-      target.current+=MathUtils.clamp(event.deltaY*unit,-240,240)*Math.PI/1800
-    }
     function reset(){ passes.initialized=false }
-    canvas.addEventListener('wheel',wheel,{passive:false})
     canvas.addEventListener('webglcontextrestored',reset)
     return ()=>{
-      canvas.removeEventListener('wheel',wheel)
       canvas.removeEventListener('webglcontextrestored',reset)
       for(const quad of [passes.transmittance,passes.multiple,passes.sky]){
         quad.material.dispose()
@@ -157,12 +152,12 @@ export function useAtmosphere(){
 
   useFrame(({size},dt)=>{
     const az=Math.atan(.095*Math.min(size.width/size.height,1.8))
-    const previous=angle.current
-    angle.current=MathUtils.damp(previous,target.current,10,dt)
-    if(Math.abs(target.current-angle.current)<.0001) angle.current=target.current
-    const horizontal=Math.cos(angle.current)
-    sun.set(Math.sin(az)*horizontal,Math.sin(angle.current),-Math.cos(az)*horizontal)
-    if(passes.initialized && previous===angle.current) return
+    // The camera initially faces east, with south to the right.
+    const {east,up,north}=position
+    target.set(-north,up,-east).applyAxisAngle(vertical,-az)
+    if(passes.initialized && sun.equals(target)) return
+    if(!passes.initialized || sun.distanceToSquared(target)<1e-8) sun.copy(target)
+    else sun.lerp(target,1-Math.exp(-10*dt)).normalize()
     const saved=gl.getRenderTarget()
     if(!passes.initialized){
       gl.setRenderTarget(direct)

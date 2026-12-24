@@ -1,3 +1,5 @@
+import { useSun } from './useSun'
+import { previewPhase } from './solar'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Robot } from "./Robot"
 import { CameraRig, type StageProps } from "./CameraRig"
@@ -128,24 +130,11 @@ function supportsWebGL(){
 const webgl=supportsWebGL()
 
 function ScenePreview({onReady}:ReadyProps){
-  const scene=useRef<HTMLDivElement>(null)
-  const [phase,setPhase]=useState(0)
-  useEffect(()=>{
-    const element=scene.current!
-    let position=0
-    function wheel(event:WheelEvent){
-      if(event.ctrlKey || event.metaKey) return
-      event.preventDefault()
-      const unit=event.deltaMode===1 ? 16 : event.deltaMode===2 ? element.clientHeight : 1
-      position=(position+Math.max(-240,Math.min(240,event.deltaY*unit))/200+4)%4
-      setPhase(position)
-    }
-    element.addEventListener('wheel',wheel,{passive:false})
-    return ()=>element.removeEventListener('wheel',wheel)
-  },[])
+  const [scene,setScene]=useState<HTMLDivElement | null>(null)
+  const phase=previewPhase(useSun(scene,800))%4
   const index=Math.floor(phase)
   const frames=[0,1,2,3]
-  return <div ref={scene} className="scene-preview absolute inset-0 overflow-hidden"
+  return <div ref={setScene} className="scene-preview absolute inset-0 overflow-hidden"
     role="img" aria-label="Robot over water. Interactive 3D requires WebGL 2.">
     {frames.map((frame,i)=><img key={i} alt="" draggable={false}
       src={`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/scene-${frame}.webp`}
