@@ -4,7 +4,7 @@ import { CameraRig, type StageProps } from "./CameraRig"
 import { useFBO, useTexture } from '@react-three/drei'
 import { Bloom, EffectComposer } from '@react-three/postprocessing'
 import { ShaderMaterial, Plane, Raycaster, Vector2, Vector3, Vector4 } from 'three'
-import { Suspense, useRef, useMemo, useEffect, type RefObject } from 'react'
+import { Suspense, useState, useRef, useMemo, useEffect, type RefObject } from 'react'
 import { useAtmosphere } from './atmosphere'
 import { makeSky } from './stars'
 import { vertexShader, fragmentShader } from './ocean'
@@ -116,7 +116,47 @@ function Environment({onReady, ripple}: ReadyProps & WaterProps) {
   </>
 }
 
+// Stage is client-only. Probe before mounting Canvas because Three throws
+// during renderer construction when the browser disables WebGL.
+function supportsWebGL(){
+  const context=document.createElement('canvas').getContext('webgl2',{antialias:false,alpha:false})
+  if(!context) return false
+  const supported=!!context.getExtension('EXT_color_buffer_float')
+  context.getExtension('WEBGL_lose_context')?.loseContext()
+  return supported
+}
+const webgl=supportsWebGL()
+
+function ScenePreview({onReady}:ReadyProps){
+  const scene=useRef<HTMLDivElement>(null)
+  const [phase,setPhase]=useState(0)
+  useEffect(()=>{
+    const element=scene.current!
+    let position=0
+    function wheel(event:WheelEvent){
+      if(event.ctrlKey || event.metaKey) return
+      event.preventDefault()
+      const unit=event.deltaMode===1 ? 16 : event.deltaMode===2 ? element.clientHeight : 1
+      position=(position+Math.max(-240,Math.min(240,event.deltaY*unit))/200+4)%4
+      setPhase(position)
+    }
+    element.addEventListener('wheel',wheel,{passive:false})
+    return ()=>element.removeEventListener('wheel',wheel)
+  },[])
+  const index=Math.floor(phase)
+  const frames=[0,1,2,3]
+  return <div ref={scene} className="scene-preview absolute inset-0 overflow-hidden"
+    role="img" aria-label="Robot over water. Interactive 3D requires WebGL 2.">
+    {frames.map((frame,i)=><img key={i} alt="" draggable={false}
+      src={`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/scene-${frame}.webp`}
+      onLoad={i===0 ? onReady : undefined} onError={i===0 ? onReady : undefined}
+      style={{opacity:i===index ? 1 : i===(index+1)%frames.length ? phase-index : 0,
+        zIndex:i===index ? 0 : 1}}/>)}
+  </div>
+}
+
 export default function Stage({exploring, onReady, ripple}:StageProps & ReadyProps & WaterProps){
+  if(!webgl) return <ScenePreview onReady={onReady}/>
   return <Canvas flat dpr={[1,1.6]} gl={{antialias:false,alpha:false}}
     camera={{position:[0,.82,6],fov:48,near:.05,far:500}} fallback={<div/>}>
     <CameraRig exploring={exploring}/>

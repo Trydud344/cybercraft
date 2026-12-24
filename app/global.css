@@ -119,3 +119,26 @@ body {font-family: "Space Grotesk Variable", sans-serif}
 @media (pointer: coarse) {
   .sound-toggle {top: max(29px, env(safe-area-inset-top)); bottom: auto}
 }
+
+.scene-preview {isolation: isolate}
+.scene-preview img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 70% center;
+  transform-origin: right center;
+  transition: transform .7s ease, opacity .25s linear;
+}
+.robot-scene[data-exploring="true"] .scene-preview img {transform: scale(1.65)}
+@media (max-aspect-ratio: 7/5) {
+  .scene-preview {background: #090f1a}
+  .scene-preview img {
+    height: 80%;
+    bottom: 0;
+    object-position: 80% center;
+    mask-image: linear-gradient(transparent, black 24%);
+    transform-origin: center;
+  }
+  .robot-scene[data-exploring="true"] .scene-preview img {transform: scale(1.1)}
+}

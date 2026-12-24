@@ -32,7 +32,10 @@ export default function Lanyard({
     const container = root.current;
     let renderer;
     try {
-      renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+      const canvas = document.createElement("canvas");
+      const context = canvas.getContext("webgl2", { alpha: true, antialias: true });
+      if (!context) return;
+      renderer = new THREE.WebGLRenderer({ canvas, context, alpha: true, antialias: true });
     } catch {
       return;
     }
