@@ -32,8 +32,6 @@
   .section-inner {--heading-offset: 118px}
   .section-intro {gap: 28px}
   .section-intro h2 {font-size: 16vw}
-  .explore-nav .mobile-nav-panel {border: 1px solid #bfd9f52a; border-radius: 20px}
-  .mobile-nav-link.is-active {background: #ffffff10; border-radius: 14px}
 }
 
 .section-intro:has(+ .team-carousel-frame) {

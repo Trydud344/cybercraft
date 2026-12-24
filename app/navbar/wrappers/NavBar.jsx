@@ -9,10 +9,7 @@ export default function NavBar({
   routing = 'history',
   theme,
   sticky = true,
-  minimalOnScroll = true,
-  contrast = true,
   magnetic = true,
-  scrollThreshold = 100,
   onNavigate,
   onEvent,
 }) {
@@ -23,11 +20,8 @@ export default function NavBar({
     if (!el || placeholder) return;
     for (const [k, v] of [
       ['routing', routing],
-      ['minimal-on-scroll', String(minimalOnScroll)],
-      ['contrast', String(contrast)],
       ['magnetic', String(magnetic)],
       ['sticky', String(sticky)],
-      ['scroll-threshold', String(scrollThreshold)],
       ['data-sticky', sticky ? 'true' : 'false'],
     ]) el.setAttribute(k, v);
     if (theme) el.setAttribute('data-theme', theme);
@@ -45,7 +39,7 @@ export default function NavBar({
     }
     el._onNavigate = onNavigate || null;
     if (el._nb) el._nb.opts.onNavigate = onNavigate || null;
-  }, [placeholder, routing, minimalOnScroll, contrast, magnetic, sticky, scrollThreshold, theme, items, active, onNavigate]);
+  }, [placeholder, routing, magnetic, sticky, theme, items, active, onNavigate]);
 
   useEffect(() => {
     const el = ref.current;

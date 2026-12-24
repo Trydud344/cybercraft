@@ -1,6 +1,6 @@
 /* The original behavior is retained; presentation follows this repository's design rules. */
-nav-bar, .mobile-nav { box-sizing: border-box; }
-nav-bar *, .mobile-nav * { box-sizing: border-box; }
+nav-bar { box-sizing: border-box; }
+nav-bar * { box-sizing: border-box; }
 body nav-bar {
   --nb-z: 500;
   --nb-text: var(--ink, #f4f0f0);
@@ -37,17 +37,14 @@ body nav-bar .nb-item {
 body nav-bar .nb-item:hover { text-decoration: underline; }
 body nav-bar .nb-item.active { font-weight: 700; }
 body nav-bar .nb-item::after { content: attr(data-label); display: block; font-weight: 700; visibility: hidden; height: 0; overflow: hidden; }
-body nav-bar .nb-item:focus-visible, .mobile-nav-toggle:focus-visible, .mobile-nav-link:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-.mobile-nav { position: sticky; top: 0; z-index: 600; display: flex; align-items: flex-start; padding: 24px max(24px, env(safe-area-inset-right)) 12px max(24px, env(safe-area-inset-left)); pointer-events: none; touch-action: manipulation; }
-.mobile-nav-toggle { display: inline-flex; align-items: center; justify-content: center; width: 54px; height: 54px; padding: 0; border: 0; background: none; color: var(--ink, #f4f0f0); cursor: pointer; pointer-events: auto; touch-action: manipulation; }
-.mobile-nav-toggle svg { display: block; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; }
-.mobile-nav-toggle:hover { color: var(--heading, #fff4f4); }
-.mobile-nav-panel { position: absolute; top: 100%; left: max(24px, env(safe-area-inset-left)); right: max(24px, env(safe-area-inset-right)); z-index: 1; max-height: min(70dvh, calc(100dvh - 8rem)); margin: 0; padding: 8px; list-style: none; display: flex; flex-direction: column; gap: 8px; overflow: auto; overscroll-behavior: contain; pointer-events: auto; background: var(--surface, #2a1415); animation: mobile-nav-in 160ms ease-out; }
-.mobile-nav-link { display: flex; align-items: center; min-height: 44px; padding: 10px 16px; color: var(--ink, #f4f0f0); font-size: 16px; font-weight: 500; line-height: 1.5; text-decoration: none; }
-.mobile-nav-link:hover { text-decoration: underline; }
-.mobile-nav-link.is-active { font-weight: 700; }
-@keyframes mobile-nav-in { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .mobile-nav-panel { animation: none; } }
+body nav-bar .nb-item:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+@media (max-width: 520px) {
+  body nav-bar {padding-inline: 2vw}
+  body nav-bar .nb-item {
+    padding: 14px clamp(4px, 5vw - 10px, 16px);
+    font-size: clamp(11px, 3.8vw, 15px);
+  }
+}
 
 .explore-nav {
   position: fixed;
@@ -65,7 +62,7 @@ body nav-bar .nb-item:focus-visible, .mobile-nav-toggle:focus-visible, .mobile-n
   opacity: 1;
   visibility: visible;
 }
-.explore-nav nav-bar, .explore-nav .mobile-nav {
+.explore-nav nav-bar {
   position: static;
   padding-block: 0;
   color: var(--ink);
@@ -77,7 +74,6 @@ body nav-bar .nb-item:focus-visible, .mobile-nav-toggle:focus-visible, .mobile-n
   cursor: default;
   opacity: 1;
 }
-.explore-nav .mobile-nav-toggle {filter: drop-shadow(0 1px 4px #020510)}
 @media (prefers-reduced-motion: reduce) {
   .explore-nav {transition: none}
 }

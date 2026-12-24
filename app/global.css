@@ -120,9 +120,6 @@ body {font-family: "Space Grotesk Variable", sans-serif}
 .sound-toggle svg {filter: drop-shadow(0 1px 5px #020510)}
 .sound-toggle:hover {color: white}
 .sound-toggle:focus-visible {outline: 1px solid currentColor; outline-offset: -4px}
-@media (pointer: coarse) {
-  .sound-toggle {top: max(29px, env(safe-area-inset-top)); bottom: auto}
-}
 
 .scene-preview {isolation: isolate}
 .scene-preview img {

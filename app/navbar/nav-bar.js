@@ -16,9 +16,6 @@ window.gsap = gsap;
    window.gsap e folosit pentru animatii mai fluide, altfel se
    foloseste Web Animations API / style direct — nu crapa niciodata.
 
-   Modulele din ./modules/ (animate.js, contrast.js, config.js) sunt
-   versiunile importabile ale acelorasi logici de mai jos, pentru
-   cei care vor sa le refoloseasca separat.
    ───────────────────────────────────────────────────────────── */
 (function () {
   'use strict';
@@ -36,12 +33,9 @@ window.gsap = gsap;
       { label: 'guestbook', href: '/guestbook' },
     ],
     routing: 'history',       // 'history' | 'hash' | 'off'
-    minimalOnScroll: true,    // pila se Strange la scroll in jos
-    contrast: true,           // text alb/negru automat in modul minimal
     magnetic: true,           // highlight-ul urmareste mouse-ul
     sticky: true,
     theme: null,              // null | 'light' | 'glass' | 'dark'
-    scrollThreshold: 100,
     highlightWidth: 64,
     onNavigate: null,         // fn({label, href, index}) — return false pt. a opri routing-ul default
   };
@@ -51,7 +45,7 @@ window.gsap = gsap;
     'nav-bar{--nb-top:24px;--nb-z:100;--nb-side-pad:24px;--nb-bottom-pad:24px;',
     '--nb-bg:#181818;--nb-radius:100px;--nb-bar-pad:6px;',
     '--nb-highlight:rgba(255,255,255,.12);--nb-text:#fff;--nb-font-size:15px;',
-    '--nb-item-pad:12px 24px;--nb-item-pad-collapsed:12px 14px;--nb-scale-minimal:.92;',
+    '--nb-item-pad:12px 24px;',
     'position:sticky;top:var(--nb-top);z-index:var(--nb-z);display:flex;',
     'justify-content:center;padding:0 var(--nb-side-pad) var(--nb-bottom-pad)}',
     'nav-bar[data-sticky="false"]{position:static}',
@@ -59,13 +53,10 @@ window.gsap = gsap;
     'border-radius:100px;will-change:transform;max-width:100%;overflow:hidden;',
     'box-shadow:0 4px 20px rgba(0,0,0,.3),0 1px 3px rgba(0,0,0,.2),inset 0 1px 0 rgba(255,255,255,.05);',
     'transition:box-shadow .3s ease}',
-    '.nb-bar:has(> .nb-bg.is-minimal){box-shadow:none}',
     '.nb-bar::after{content:"";position:absolute;inset:0;border:3px solid var(--nb-bg);',
     'border-radius:100px;pointer-events:none;z-index:2;transition:opacity .3s ease}',
-    '.nb-bar:has(> .nb-bg.is-minimal)::after{opacity:0}',
     '.nb-bg{position:absolute;inset:0;border-radius:100px;background:var(--nb-bg);',
     'box-shadow:inset 0 1px 0 rgba(255,255,255,.05);transition:opacity .3s ease;pointer-events:none}',
-    '.nb-bg.is-minimal{opacity:0}',
     '.nb-highlight{position:absolute;top:6px;height:calc(100% - 12px);width:64px;',
     'background:var(--nb-highlight,rgba(255,255,255,.12));border-radius:100px;',
     'pointer-events:none;box-shadow:0 2px 10px rgba(0,0,0,.15);z-index:1;',
@@ -153,91 +144,6 @@ window.gsap = gsap;
 
   function px(v) { return typeof v === 'number' ? v + 'px' : v; }
 
-  /* ── 4. Contrast: sampling de luminanta din spatele navbarului ──
-     (aceeasi logica e expusa si ca modul in ./modules/contrast.js) */
-  var IMAGE_SAMPLE_SIZE = 64;
-  var LUMINANCE_BRIGHT_THRESHOLD = 0.6;
-  var imageCanvasCache = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
-  var canvasFallback = null;
-
-  function luminance(r, g, b) { return (0.299 * r + 0.587 * g + 0.114 * b) / 255; }
-
-  function getCanvasCtx(img) {
-    var size = IMAGE_SAMPLE_SIZE;
-    var canvas, ctx;
-    if (imageCanvasCache) {
-      if (imageCanvasCache.has(img)) return imageCanvasCache.get(img);
-      canvas = document.createElement('canvas');
-      canvas.width = size; canvas.height = size;
-      ctx = canvas.getContext('2d', { willReadFrequently: true });
-      try { ctx.drawImage(img, 0, 0, size, size); } catch (e) { return null; }
-      var cached = { ctx: ctx, size: size };
-      imageCanvasCache.set(img, cached);
-      return cached;
-    }
-    if (!canvasFallback) {
-      canvasFallback = document.createElement('canvas');
-      canvasFallback.width = size; canvasFallback.height = size;
-    }
-    ctx = canvasFallback.getContext('2d');
-    try { ctx.drawImage(img, 0, 0, size, size); } catch (e) { return null; }
-    return { ctx: ctx, size: size };
-  }
-
-  function mapToImageCoords(img, x, y) {
-    var rect = img.getBoundingClientRect();
-    var fit = 'fill';
-    try { fit = getComputedStyle(img).objectFit || 'fill'; } catch (e) {}
-    if (fit !== 'cover' || !img.naturalWidth) {
-      return { nx: (x - rect.left) / rect.width, ny: (y - rect.top) / rect.height };
-    }
-    var elAsp = rect.width / rect.height;
-    var imAsp = img.naturalWidth / img.naturalHeight;
-    var rw, rh, ox, oy;
-    if (imAsp > elAsp) { rh = rect.height; rw = rect.height * imAsp; ox = (rect.width - rw) / 2; oy = 0; }
-    else { rw = rect.width; rh = rect.width / imAsp; ox = 0; oy = (rect.height - rh) / 2; }
-    return { nx: (x - rect.left - ox) / rw, ny: (y - rect.top - oy) / rh };
-  }
-
-  function sampleImage(img, x, y) {
-    if (!img.complete || !img.naturalWidth) return null;
-    var p = mapToImageCoords(img, x, y);
-    var nx = Math.max(0, Math.min(1, p.nx));
-    var ny = Math.max(0, Math.min(1, p.ny));
-    try {
-      var c = getCanvasCtx(img);
-      if (!c) return null;
-      var d = c.ctx.getImageData(Math.round(nx * (c.size - 1)), Math.round(ny * (c.size - 1)), 1, 1).data;
-      return luminance(d[0], d[1], d[2]);
-    } catch (e) { return null; }
-  }
-
-  var RGBA_RE = /rgba?\((\d+)\s*,?\s*(\d+)\s*,?\s*(\d+)(?:\s*,?\s*([\d.]+))?\)/;
-  function sampleAtPoint(x, y) {
-    var els;
-    try { els = document.elementsFromPoint(x, y); }
-    catch (e) { return null; }
-    for (var i = 0; i < els.length; i++) {
-      var el = els[i];
-      if (el.tagName === 'BODY' || el.tagName === 'HTML') continue;
-      // Ignora chiar navbarul (altfel isi masoara propriul bg)
-      if (el.closest && el.closest(TAG)) continue;
-      if (el.tagName === 'IMG') {
-        var lum = sampleImage(el, x, y);
-        if (lum !== null) return lum;
-        continue;
-      }
-      var bg = '';
-      try { bg = getComputedStyle(el).backgroundColor; } catch (e) {}
-      var m = bg && bg.match(RGBA_RE);
-      if (m) {
-        var alpha = m[4] ? parseFloat(m[4]) : 1;
-        if (alpha > 0.1) return luminance(+m[1], +m[2], +m[3]);
-      }
-    }
-    return null;
-  }
-
   /* ── 5. Helpers config ── */
   function toBool(v, fallback) {
     if (v === null || v === undefined) return fallback;
@@ -302,15 +208,10 @@ window.gsap = gsap;
     return {
       items: items,
       routing: pick('routing'),
-      minimalOnScroll: toBool(el.getAttribute('minimal-on-scroll') !== null
-        ? el.getAttribute('minimal-on-scroll') : (g.minimalOnScroll !== undefined ? g.minimalOnScroll : GLOBAL_DEFAULTS.minimalOnScroll), true),
-      contrast: toBool(el.getAttribute('contrast') !== null
-        ? el.getAttribute('contrast') : (g.contrast !== undefined ? g.contrast : GLOBAL_DEFAULTS.contrast), true),
       magnetic: toBool(el.getAttribute('magnetic') !== null
         ? el.getAttribute('magnetic') : (g.magnetic !== undefined ? g.magnetic : GLOBAL_DEFAULTS.magnetic), true),
       sticky: toBool(el.getAttribute('sticky') !== null
         ? el.getAttribute('sticky') : (g.sticky !== undefined ? g.sticky : GLOBAL_DEFAULTS.sticky), true),
-      scrollThreshold: parseInt(pick('scroll-threshold') || pick('scrollThreshold') || 100, 10) || 100,
       onNavigate: el._onNavigate || g.onNavigate || null,
     };
   }
@@ -372,10 +273,10 @@ window.gsap = gsap;
       options = options || {};
       if (options.items) el._items = options.items;
       if (options.onNavigate) el._onNavigate = options.onNavigate;
-      ['routing', 'theme', 'sticky', 'scroll-threshold'].forEach(function (k) {
+      ['routing', 'theme', 'sticky'].forEach(function (k) {
         if (options[k] !== undefined) el.setAttribute(k, String(options[k]));
       });
-      ['minimalOnScroll', 'contrast', 'magnetic', 'sticky'].forEach(function (k) {
+      ['magnetic', 'sticky'].forEach(function (k) {
         var attr = k.replace(/[A-Z]/g, function (c) { return '-' + c.toLowerCase(); });
         if (options[k] !== undefined) el.setAttribute(attr, String(options[k]));
       });
@@ -406,50 +307,6 @@ window.gsap = gsap;
       left: active.offsetLeft,
       width: active.offsetWidth,
     });
-  }
-
-  function setTextColor(inst, color) {
-    if (color === inst.textColor) return;
-    inst.textColor = color;
-    inst.items.forEach(function (item) {
-      if (hasGsap()) animate.to(item, { color: color, duration: 0.25, overwrite: 'auto' });
-      else item.style.color = color;
-    });
-  }
-
-  function isBackgroundBright(inst) {
-    var rect = inst.bar.getBoundingClientRect();
-    var y = rect.top + rect.height / 2;
-    var ratios = [0.15, 0.3, 0.5, 0.7, 0.85];
-    var prevVisibility = inst.bar.style.visibility;
-    inst.bar.style.visibility = 'hidden';
-    var total = 0, count = 0;
-    for (var i = 0; i < ratios.length; i++) {
-      var lum = sampleAtPoint(rect.left + rect.width * ratios[i], y);
-      if (lum !== null) { total += lum; count++; }
-    }
-    inst.bar.style.visibility = prevVisibility;
-    if (!count) return false;
-    return total / count > LUMINANCE_BRIGHT_THRESHOLD;
-  }
-
-  function updateContrast(inst) {
-    if (!inst.opts.contrast) return;
-    if (inst.bg.classList.contains('is-minimal')) {
-      var now = (window.performance && performance.now()) || Date.now();
-      if (now - inst.lastContrastCheck < 120) return;
-      inst.lastContrastCheck = now;
-      setTextColor(inst, isBackgroundBright(inst) ? '#000000' : '#ffffff');
-    } else {
-      // In modul expandat pila e opaca -> textul default din CSS.
-      inst.textColor = null;
-      inst.items.forEach(function (item) { item.style.color = ''; });
-    }
-  }
-
-  function layoutAnimate(inst, scale, padding) {
-    animate.to(inst.bar, { scale: scale, duration: 0.3 });
-    inst.items.forEach(function (item) { animate.to(item, { padding: padding, duration: 0.3 }); });
   }
 
   /* ── Lifecycle ── */
@@ -486,13 +343,8 @@ window.gsap = gsap;
       root: el,
       opts: opts,
       bar: el.querySelector('.nb-bar'),
-      bg: el.querySelector('.nb-bg'),
       highlight: el.querySelector('.nb-highlight'),
       items: Array.prototype.slice.call(el.querySelectorAll('.nb-item')),
-      isMinimal: false,
-      lastScrollY: window.scrollY || 0,
-      textColor: null,
-      lastContrastCheck: 0,
       listeners: [],
       highlightWidth: opts.highlightWidth || GLOBAL_DEFAULTS.highlightWidth,
     };
@@ -507,10 +359,6 @@ window.gsap = gsap;
     bindMouse(inst);
     if (el.hasAttribute('data-placeholder')) return;
     bindNavigation(inst);
-    bindScroll(inst);
-    bindContrastCacheBust();
-
-    requestAnimationFrame(function () { updateContrast(inst); });
 
     // API publica pe element
     el.setItems = function (items) {
@@ -531,7 +379,6 @@ window.gsap = gsap;
       var path = el.getAttribute('active') || currentPath(inst.opts.routing);
       renderTemplate(el, items, path);
       inst.bar = el.querySelector('.nb-bar');
-      inst.bg = el.querySelector('.nb-bg');
       inst.highlight = el.querySelector('.nb-highlight');
       inst.items = Array.prototype.slice.call(el.querySelectorAll('.nb-item'));
       bindMouse(inst);
@@ -544,7 +391,7 @@ window.gsap = gsap;
       setActivePath(inst, path);
       return el;
     };
-    el.refresh = function () { snapHighlight(inst); updateContrast(inst); return el; };
+    el.refresh = function () { snapHighlight(inst); return el; };
     el.destroy = function () {
       inst.listeners.forEach(function (l) { l.t.removeEventListener(l.e, l.fn, l.o); });
       inst.listeners = [];
@@ -611,27 +458,6 @@ window.gsap = gsap;
       left: active.offsetLeft,
       width: active.offsetWidth,
       duration: duration === undefined ? 0.35 : duration,
-      overwrite: 'auto',
-    });
-  }
-
-  // Padding is about to animate to `padding`. Read where the active item
-  // will land and send the highlight there with it, instead of at the size
-  // the labels have this frame (collapsed, just as the page scrolls to top).
-  function moveHighlightForPadding(inst, padding) {
-    var active = inst.root.querySelector('.nb-item.active');
-    if (!active) return;
-    var prev = [];
-    var i;
-    for (i = 0; i < inst.items.length; i++) prev.push(inst.items[i].style.padding);
-    for (i = 0; i < inst.items.length; i++) inst.items[i].style.padding = padding;
-    var left = active.offsetLeft;
-    var width = active.offsetWidth;
-    for (i = 0; i < inst.items.length; i++) inst.items[i].style.padding = prev[i];
-    animate.to(inst.highlight, {
-      left: left,
-      width: width,
-      duration: 0.3,
       overwrite: 'auto',
     });
   }
@@ -722,82 +548,8 @@ window.gsap = gsap;
     catch (e) { /* CustomEvent indisponibil (IE) — ignora */ }
   }
 
-  /* ── Scroll: minimal/expand + hover-expand ── */
-  function bindScroll(inst) {
-    var el = inst.root;
-    if (!inst.opts.minimalOnScroll) return;
-
-    var EXPANDED = ''; // padding default vine din CSS (var --nb-item-pad)
-    var COLLAPSED = '12px 14px';
-
-    function toMinimal() {
-      if (inst.isMinimal) return;
-      inst.isMinimal = true;
-      inst.bg.classList.add('is-minimal');
-      animate.to(inst.highlight, { opacity: 0, duration: 0.08, overwrite: 'auto' });
-      animate.to(inst.bar, { scale: 0.92, duration: 0.3 });
-      inst.items.forEach(function (item) {
-        item.dataset.nbPad = item.style.padding || '';
-        animate.to(item, { padding: COLLAPSED, duration: 0.3 });
-      });
-      moveHighlightForPadding(inst, COLLAPSED);
-      updateContrast(inst);
-    }
-    function toExpanded() {
-      if (!inst.isMinimal) return;
-      inst.isMinimal = false;
-      inst.bg.classList.remove('is-minimal');
-      animate.to(inst.bar, { scale: 1, duration: 0.3 });
-      inst.items.forEach(function (item) { animate.to(item, { padding: EXPANDED || '12px 24px', duration: 0.3 }); });
-      animate.to(inst.highlight, { opacity: 1, duration: 0.6, overwrite: 'auto' });
-      moveHighlightForPadding(inst, EXPANDED || '12px 24px');
-      updateContrast(inst);
-    }
-    inst._toMinimal = toMinimal;
-    inst._toExpanded = toExpanded;
-
-    on(el, window, 'scroll', function () {
-      var dir = (window.scrollY || 0) - inst.lastScrollY;
-      inst.lastScrollY = window.scrollY || 0;
-      if (dir > 0 && window.scrollY > inst.opts.scrollThreshold) toMinimal();
-      else if (dir < 0) toExpanded();
-      updateContrast(inst);
-    }, { passive: true });
-
-    on(el, el, 'mouseenter', function () {
-      if (!inst.isMinimal) return;
-      inst.bg.classList.remove('is-minimal');
-      animate.to(inst.bar, { scale: 1, duration: 0.3 });
-      inst.items.forEach(function (item) { animate.to(item, { padding: EXPANDED || '12px 24px', duration: 0.3 }); });
-      animate.to(inst.highlight, { opacity: 1, duration: 0.5, overwrite: 'auto' });
-      moveHighlightForPadding(inst, EXPANDED || '12px 24px');
-      setTextColor(inst, '#ffffff');
-    });
-    on(el, el, 'mouseleave', function () {
-      if (!inst.isMinimal) return;
-      inst.bg.classList.add('is-minimal');
-      animate.to(inst.bar, { scale: 0.92, duration: 0.3 });
-      inst.items.forEach(function (item) { animate.to(item, { padding: COLLAPSED, duration: 0.3 }); });
-      moveHighlightForPadding(inst, COLLAPSED);
-      animate.to(inst.highlight, { opacity: 0, duration: 0.08, overwrite: 'auto' });
-      inst.lastContrastCheck = 0;
-      updateContrast(inst);
-    });
-  }
-
-  var contrastCacheHooked = false;
-  function bindContrastCacheBust() {
-    if (contrastCacheHooked) return;
-    contrastCacheHooked = true;
-    document.addEventListener('load', function (ev) {
-      if (ev.target && ev.target.tagName === 'IMG' && imageCanvasCache) {
-        try { imageCanvasCache.delete(ev.target); } catch (e) {}
-      }
-    }, true);
-  }
-
   function refresh(el) {
-    if (el._nb) { snapHighlight(el._nb); updateContrast(el._nb); }
+    if (el._nb) { snapHighlight(el._nb); }
   }
 
   /* ── Definire element ── */
