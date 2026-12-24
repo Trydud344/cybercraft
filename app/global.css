@@ -1,8 +1,7 @@
 @import "tailwindcss";
 body {background:radial-gradient(ellipse 32% 9% at 67% 65%, #ffe1b9, #182338 35%, transparent),#030610}
 
-html {scroll-snap-type: y mandatory; scrollbar-width: none}
-html:has(.scene-loader[data-ready="false"]) {overflow: hidden}
+html {overflow: hidden; overscroll-behavior: none}
 
 .scene-loader {
   position: fixed;
@@ -43,8 +42,6 @@ html:has(.scene-loader[data-ready="false"]) {overflow: hidden}
 }
 
 html, body, main {height: 100%}
-.snap-point {height: 88px; scroll-snap-align: start}
-.snap-point + .snap-point {height: 100%; scroll-snap-align: end}
 .scene-nav {
   position: absolute;
   bottom: max(4vh, env(safe-area-inset-bottom));
@@ -66,9 +63,6 @@ html, body, main {height: 100%}
 .robot-scene canvas {touch-action: pan-y !important}
 .robot-scene[data-exploring="true"] canvas {touch-action: none !important}
 @media (pointer: coarse) {
-  /* Only the tap controls move the root scroll position on touch devices.
-     Section articles keep their own independent scrolling. */
-  html {overflow: hidden; overscroll-behavior: none}
   .scene-nav {
     left: 50%;
     transform: translateX(-50%);
@@ -79,8 +73,7 @@ html, body, main {height: 100%}
     background: #070e1dbd;
     touch-action: manipulation;
   }
-  .robot-scene[data-exploring="true"] .scene-nav {display: none}
-  .scroll-prefix {display: none}
+
 }
 
 body {font-family: "Space Grotesk Variable", sans-serif}
@@ -109,18 +102,6 @@ body {font-family: "Space Grotesk Variable", sans-serif}
     text-align: center;
   }
 }
-@supports (animation-timeline: scroll()) {
-  .hero-title {
-    animation: title-exit linear both;
-    animation-timeline: scroll(root);
-    animation-range: 0% 40%;
-  }
-  @keyframes title-exit {
-    from {opacity: 1}
-    to {opacity: 0}
-  }
-}
-
 .sound-toggle {
   position: absolute;
   bottom: max(4vh, env(safe-area-inset-bottom));

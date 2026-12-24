@@ -21,7 +21,8 @@ void main(){
 export const fragmentShader = /* glsl */ `
 varying vec3 ray;
 varying vec2 screen;
-uniform sampler2D sky, moon, reflection;
+uniform vec3 sun;
+uniform sampler2D atmosphere, sky, moon, reflection;
 uniform float time, aspect;
 uniform vec4 drops[12];
 uniform vec3 meteorStart, meteorEnd;
@@ -87,21 +88,27 @@ vec2 ripple(vec2 p){
   return wave;
 }
 
+vec3 daylight(vec3 ray, float width){
+  float az=acos(clamp(dot(normalize(ray.xz),normalize(sun.xz)),-1.,1.));
+  float el=asin(clamp(abs(ray.y),0.,1.));
+  vec3 light=texture2D(atmosphere,vec2(az/3.14159265,sqrt(el/1.57079633))).rgb;
+  vec3 disc=mix(vec3(1.,.32,.08),vec3(1.,.96,.84),smoothstep(.0,.28,sun.y));
+  float d=distance(ray,sun);
+  return sRGBTransferOETF(vec4(1.-exp(-light*7.),1.)).rgb
+    +disc*2.*(1.-smoothstep(width*.85,width,d))*smoothstep(-.015,.01,sun.y);
+}
+
 void main(){
   vec3 dir=normalize(ray);
   float az=atan(dir.x,-dir.z);
   float h=asin(dir.y);
   float center=atan(${dawnOffset}*min(aspect,1.8));
-  float x=sin(az-center);
-  float front=smoothstep(-.4,.6,cos(az-center));
-  vec3 warm=vec3(1.,.82,.61);
+  float night=1.-smoothstep(-.16,.015,sun.y);
   vec3 c=vec3(.012,.019,.047);
   vec3 silver=vec3(.75,.86,1.);
   float radius=.029;
   vec3 lunarRadiance=vec3(0.);
   if(h>=0.){
-    c+=vec3(.032,.037,.052)*bell(x*1.65)*bell((h-.13)*6.);
-    c+=vec3(.036,.105,.18)*bell(x*3.)*bell(h*25.)*front;
     c+=stars(az,h,-.45);
     vec2 offset=moonOffset(dir,center);
     float d=length(offset);
@@ -116,6 +123,8 @@ void main(){
       lunarRadiance=vec3(.94,.97,1.)*4.5*pow(terrain,3.2)*mask;
       c*=1.-mask;
     }
+    c=c*night+daylight(dir,.017);
+    lunarRadiance*=night;
   }else{
     // Intersect the view ray with the infinite water plane.
     vec2 p=cameraPosition.xz+dir.xz*cameraPosition.y/max(.0001,-dir.y);
@@ -125,34 +134,29 @@ void main(){
     vec3 R=reflect(dir,N);
     float y=asin(clamp(abs(R.y),0.,1.));
     float bearing=atan(R.x,-R.z);
-    float dx=sin(bearing-center);
     float fresnel=.04+.96*pow(1.-clamp(dot(-dir,N),0.,1.),5.);
 
     // The entire light path bends with the same normal as the reflected stars.
     c=vec3(.012,.022,.046)*(1.+field.z*24.);
-    c+=vec3(.17,.21,.31)*bell(dx*2.35)*bell(y*7.);
-    c+=front*warm*(.62*bell(dx*6.8)*bell((y-.016)*24.)
-                    +.29*bell(dx*4.6)*bell(y*10.));
     float tilt=-dot(slope,dir.xz);
     float sheen=smoothstep(-.027,.036,tilt);
     c+=vec3(.041,.062,.092)*sheen*sheen;
-    c+=front*warm*bell(dx*5.)*pow(sheen,5.)*.46;
     float elevation=y+.23*sin(min(y*3.5,1.57))*(1.-smoothstep(.55,1.57,y));
-    c+=stars(bearing,elevation,-.3)*(.32+.32*fresnel);
+    c+=night*stars(bearing,elevation,-.3)*(.32+.32*fresnel);
     // Wave slopes spread the moon vertically into broken silver highlights.
     vec3 facet=normalize(vec3(-slope.x*4.,1.,-slope.y*7.));
     vec2 lunar=moonOffset(reflect(dir,facet),center);
     float glint=bell(length(lunar)/radius);
     float haze=bell(lunar.x/.115)*bell(lunar.y/.26);
     float glitter=bell(lunar.x/.275)*bell(lunar.y/.34)*pow(sheen,4.);
-    c+=silver*(1.65*glint+.16*haze+.55*glitter)*(.38+.62*fresnel);
+    c+=night*silver*(1.65*glint+.16*haze+.55*glitter)*(.38+.62*fresnel);
+    c*=.42+.58*night;
+    c+=daylight(R,.027)*(.31+.69*fresnel);
     vec2 shift=vec2(slope.x/aspect,tilt)*1.6;
     vec4 bot=texture2D(reflection,screen+shift);
     c*=1.-.7*exp(-dot(p,p)*.55);
     c=mix(c,sRGBTransferOETF(bot).rgb*(.25+.42*fresnel),bot.a);
   }
-  float line=max(.00085,fwidth(h)*1.25);
-  c+=front*bell(x*2.8)*bell(h/line)*vec3(.94,.88,.79);
   c*=1.-.52*smoothstep(.78,1.33,aspect)*(1.-smoothstep(.0,.62,screen.x));
   c+=(hash(gl_FragCoord.xy)-.5)*.005;
   gl_FragColor=sRGBTransferEOTF(vec4(max(c,0.),1.));

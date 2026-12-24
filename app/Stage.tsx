@@ -5,6 +5,7 @@ import { useFBO, useTexture } from '@react-three/drei'
 import { Bloom, EffectComposer } from '@react-three/postprocessing'
 import { ShaderMaterial, Plane, Raycaster, Vector2, Vector3, Vector4 } from 'three'
 import { Suspense, useRef, useMemo, useEffect, type RefObject } from 'react'
+import { useAtmosphere } from './atmosphere'
 import { makeSky } from './stars'
 import { vertexShader, fragmentShader } from './ocean'
 
@@ -39,6 +40,7 @@ function Environment({onReady, ripple}: ReadyProps & WaterProps) {
     observer.observe(gl.domElement)
     return ()=>observer.disconnect()
   },[gl,setFrameloop,invalidate])
+  const {sun, atmosphere} = useAtmosphere()
   const reflection = useFBO(768,512)
   // NASA SVS, Moon Phase and Libration 2024, frame 0594 (https://svs.gsfc.nasa.gov/5187/)
   const moon = useTexture((process.env.NEXT_PUBLIC_BASE_PATH || '') + '/moon.jpg')
@@ -46,12 +48,13 @@ function Environment({onReady, ripple}: ReadyProps & WaterProps) {
   const duration = useRef(1)
   const nextMeteor = useRef(0)
   const uniforms = useMemo(()=>({
+    sun:{value:sun}, atmosphere:{value:atmosphere},
     reflection:{value:reflection.texture}, sky:{value:makeSky()}, moon:{value:moon}, time:{value:0},
     meteorStart:{value:new Vector3()}, meteorEnd:{value:new Vector3()},
     meteorProgress:{value:1},
     drops:{value:Array.from({length:12},()=>new Vector4(0,0,-10,0))},
     aspect:{value:1}
-  }),[moon])
+  }),[moon,sun,atmosphere,reflection])
   useFrame(({size},dt)=>{
     const u = material.current.uniforms
     u.time.value += Math.min(dt,.1)
@@ -103,7 +106,7 @@ function Environment({onReady, ripple}: ReadyProps & WaterProps) {
   },[gl,camera,uniforms,ripple])
   return <>
   <Suspense fallback={null}>
-    <Robot reflection={reflection}/>
+    <Robot sun={sun} reflection={reflection}/>
     {onReady && <FirstFrame onReady={onReady}/>}
   </Suspense>
   <mesh name="water" frustumCulled={false} renderOrder={-1}>
@@ -113,10 +116,10 @@ function Environment({onReady, ripple}: ReadyProps & WaterProps) {
   </>
 }
 
-export default function Stage({onExplore, onReady, ripple}:StageProps & ReadyProps & WaterProps){
+export default function Stage({exploring, onReady, ripple}:StageProps & ReadyProps & WaterProps){
   return <Canvas flat dpr={[1,1.6]} gl={{antialias:false,alpha:false}}
     camera={{position:[0,.82,6],fov:48,near:.05,far:500}} fallback={<div/>}>
-    <CameraRig onExplore={onExplore}/>
+    <CameraRig exploring={exploring}/>
     <Environment ripple={ripple} onReady={onReady}/>
     <EffectComposer multisampling={4}>
       <Bloom intensity={.65} luminanceThreshold={.85} luminanceSmoothing={.18} radius={.64} mipmapBlur/>
