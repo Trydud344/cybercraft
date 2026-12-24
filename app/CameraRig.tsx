@@ -1,15 +1,15 @@
 import { OrbitControls } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { MathUtils, PerspectiveCamera, Spherical, Vector3 } from 'three'
 
-export type StageProps = {exploring:boolean}
+export type StageProps = {onExplore: (enabled:boolean)=>void}
 
 export function framing(aspect:number) {
   return Math.min(1,aspect*.7)
 }
 
-export function CameraRig({exploring}:StageProps) {
+export function CameraRig({onExplore}:StageProps) {
   const {size:{width,height},camera,gl} = useThree()
   const aspect = width/height
   const factor = framing(aspect)
@@ -24,15 +24,28 @@ export function CameraRig({exploring}:StageProps) {
   const halfFov = Math.atan(Math.tan(Math.PI*48/360)*Math.min(1,aspect))
   const closest = 2.16*factor/Math.sin(halfFov)
 
+  useEffect(()=>{
+    // Leave ordinary wheel events to the document, including on the way back.
+    const canvas = gl.domElement
+    function wheel(event:WheelEvent) {
+      if(!event.shiftKey && !event.ctrlKey) event.stopImmediatePropagation()
+    }
+    canvas.addEventListener('wheel',wheel,true)
+    return ()=>canvas.removeEventListener('wheel',wheel,true)
+  },[gl])
+
   useFrame((_,dt)=>{
     if(!(camera instanceof PerspectiveCamera)) return
-    const goal = exploring ? 1 : 0
+    const range = document.documentElement.scrollHeight-document.documentElement.clientHeight
+    // Scroll offsets can land a fractional CSS pixel short of the snap point.
+    const goal = range > 0 && scrollY >= range-1 ? 1 : MathUtils.clamp(scrollY/Math.max(1,range),0,1)
     const next = MathUtils.damp(progress.current,goal,9,dt)
     const t = progress.current = Math.abs(next-goal)<.002 ? goal : next
     if(free && goal>.998) return
     const unlocked = t===1 && goal===1
     if(free !== unlocked) {
       setFree(unlocked)
+      onExplore(unlocked)
     }
     // Return along an orbit instead of cutting through the assembly.
     pose.setFromVector3(delta.copy(camera.position).sub(target))
@@ -51,7 +64,7 @@ export function CameraRig({exploring}:StageProps) {
   },-2)
 
   return free ? <OrbitControls domElement={gl.domElement} target={target}
-    enableZoom={false} enablePan={false} minDistance={closest} maxDistance={10}
+    enablePan={false} minDistance={closest} maxDistance={10}
     minPolarAngle={.14} maxPolarAngle={Math.acos((.14-target.y)/10)}
     rotateSpeed={.62} dampingFactor={.075}/> : null
 }

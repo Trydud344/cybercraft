@@ -24,7 +24,10 @@ export default function Home() {
 
   function toggleMode() {
     if (!exploring) ambience.current?.requestAudio()
-    setExploring(!exploring)
+    window.scrollTo({
+      top: exploring ? 0 : document.documentElement.scrollHeight,
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+    })
   }
 
   function navigate({label}: {label: Section | 'Robot'}) {
@@ -39,10 +42,12 @@ export default function Home() {
     <div className="scene-loader" data-ready={ready} role="status" aria-label="Loading" aria-hidden={ready}>
       <span className="loader-orbit" />
     </div>
+    <div className="snap-point" />
+    <div className="snap-point" />
     <div className="fixed inset-0 overflow-clip" inert={!ready}>
       <div className="scene-track" ref={track}>
         <div className="robot-scene absolute inset-0 touch-manipulation" inert={reading} data-exploring={exploring}>
-          <Stage ripple={ripple} exploring={exploring} onReady={sceneReady ? undefined : () => setSceneReady(true)}/>
+          <Stage ripple={ripple} onExplore={setExploring} onReady={sceneReady ? undefined : () => setSceneReady(true)}/>
           <Ambience ref={ambience} active={exploring && !reading}/>
           <h1 className="hero-title" data-exploring={exploring}>Cybercraft</h1>
           <button className="scene-nav" onClick={event => {
@@ -56,7 +61,7 @@ export default function Home() {
               className={exploring ? 'rotate-180' : ''} aria-hidden="true">
               <path d="M8 1v13m-5-5 5 5 5-5"/>
             </svg>
-            {exploring ? 'Back to intro' : 'Explore'}
+            {exploring ? 'Back to intro' : <span><span className="scroll-prefix">Scroll to </span>Explore</span>}
           </button>
         </div>
         <div className="absolute inset-x-0 top-full h-full" inert={!reading}>

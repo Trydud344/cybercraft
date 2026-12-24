@@ -117,7 +117,7 @@ export function useAtmosphere(){
   const indirect = useFBO(32,32,{depthBuffer:false})
   const view = useFBO(256,128,{depthBuffer:false})
   const sun = useMemo(()=>new Vector3(),[])
-  const position=useSun(gl.domElement)
+  const position=useSun()
   const target=useMemo(()=>new Vector3(),[])
   const passes = useMemo(()=>{
     function pass(source:string){
