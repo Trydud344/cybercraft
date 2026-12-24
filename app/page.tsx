@@ -12,7 +12,9 @@ const items = labels.map(label => ({label, href: '#' + label.toLowerCase()}))
 const Stage = dynamic(() => import('./Stage'), {ssr:false})
 
 export default function Home() {
-  const [ready, setReady] = useState(false)
+  const [sceneReady, setSceneReady] = useState(false)
+  const [navReady, setNavReady] = useState(false)
+  const ready = sceneReady && navReady
   const [exploring, setExploring] = useState(false)
   const [reading, setReading] = useState(false)
   const [selected, setSelected] = useState<Section>('Team')
@@ -84,7 +86,7 @@ export default function Home() {
         <div className="robot-scene absolute inset-0 touch-manipulation" inert={reading} data-exploring={exploring}
           onTouchStartCapture={handleTouch} onTouchMoveCapture={handleTouch}
           onTouchEndCapture={handleTouch} onTouchCancelCapture={cancelTap}>
-          <Stage ripple={ripple} onExplore={setExploring} onReady={ready ? undefined : () => setReady(true)}/>
+          <Stage ripple={ripple} onExplore={setExploring} onReady={sceneReady ? undefined : () => setSceneReady(true)}/>
           <Ambience ref={ambience} active={exploring && !reading}/>
           <h1 className="hero-title" data-exploring={exploring}>Cybercraft</h1>
           <button className="scene-nav" onClick={event => {
@@ -107,9 +109,9 @@ export default function Home() {
           <Sections selected={selected}/>
         </div>
       </div>
-      {exploring && <header className="explore-nav">
-        <Navbar items={items} active={reading ? '#' + selected.toLowerCase() : '#robot'} onEvent={navigate}/>
-      </header>}
+      <header className="explore-nav" data-visible={exploring} inert={!exploring}>
+        <Navbar onReady={setNavReady} items={items} active={reading ? '#' + selected.toLowerCase() : '#robot'} onEvent={navigate}/>
+      </header>
     </div>
   </main>
 }

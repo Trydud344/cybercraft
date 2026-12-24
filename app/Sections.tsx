@@ -43,7 +43,7 @@ export function Sections({selected}: {selected: Section}) {
             <h2>{name}</h2>
             <p>{section.lead}</p>
           </div>
-          {name === 'Team' && name === selected && <TeamCarousel roles={section.rows.map(([heading]) => heading)} />}
+          {name === 'Team' && <TeamCarousel roles={section.rows.map(([heading]) => heading)} />}
           {section.rows.map(([heading, copy]) => (
             <section key={heading}>
               <h3>{heading}</h3>

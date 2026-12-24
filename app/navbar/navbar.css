@@ -56,7 +56,13 @@ body nav-bar .nb-item:focus-visible, .mobile-nav-toggle:focus-visible, .mobile-n
   --heading: #fff5df;
   --surface: #0c0e13;
   pointer-events: none;
-  animation: mobile-nav-in 240ms ease-out;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 240ms ease-out, visibility 240ms;
+}
+.explore-nav[data-visible="true"] {
+  opacity: 1;
+  visibility: visible;
 }
 .explore-nav nav-bar, .explore-nav .mobile-nav {
   position: static;
@@ -72,5 +78,5 @@ body nav-bar .nb-item:focus-visible, .mobile-nav-toggle:focus-visible, .mobile-n
 }
 .explore-nav .mobile-nav-toggle {filter: drop-shadow(0 1px 4px #020510)}
 @media (prefers-reduced-motion: reduce) {
-  .explore-nav {animation: none}
+  .explore-nav {transition: none}
 }

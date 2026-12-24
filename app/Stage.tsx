@@ -3,11 +3,12 @@ import { Robot } from "./Robot"
 import { CameraRig, type StageProps } from "./CameraRig"
 import { useFBO, useTexture } from '@react-three/drei'
 import { Bloom, EffectComposer } from '@react-three/postprocessing'
-import { ShaderMaterial, Plane, Raycaster, Vector2, Vector3 } from 'three'
+import { ShaderMaterial, Plane, Raycaster, Vector2, Vector3, Vector4 } from 'three'
 import { Suspense, useRef, useMemo, useEffect, type RefObject } from 'react'
 import { makeSky } from './stars'
 import { vertexShader, fragmentShader } from './ocean'
 
+const clickStrength = 2.5
 const water = new Plane(new Vector3(0,1,0),0)
 
 const meteorInterval = 10
@@ -48,7 +49,7 @@ function Environment({onReady, ripple}: ReadyProps & WaterProps) {
     reflection:{value:reflection.texture}, sky:{value:makeSky()}, moon:{value:moon}, time:{value:0},
     meteorStart:{value:new Vector3()}, meteorEnd:{value:new Vector3()},
     meteorProgress:{value:1},
-    drops:{value:Array.from({length:12},()=>new Vector3(0,0,-10))},
+    drops:{value:Array.from({length:12},()=>new Vector4(0,0,-10,0))},
     aspect:{value:1}
   }),[moon])
   useFrame(({size},dt)=>{
@@ -78,17 +79,17 @@ function Environment({onReady, ripple}: ReadyProps & WaterProps) {
     const hit = new Vector3()
     let last = -1, index = 0
     const canvas = gl.domElement
-    function drop(x:number, y:number) {
+    function drop(x:number, y:number, strength = clickStrength) {
       const now = material.current.uniforms.time.value
       const bounds = canvas.getBoundingClientRect()
       ray.setFromCamera(new Vector2(2*(x-bounds.left)/bounds.width-1,1-2*(y-bounds.top)/bounds.height),camera)
       if(!ray.ray.intersectPlane(water,hit) || hit.distanceTo(camera.position)>90) return
-      material.current.uniforms.drops.value[index++%12].set(hit.x,hit.z,now)
+      material.current.uniforms.drops.value[index++%12].set(hit.x,hit.z,now,strength)
       last = now
     }
     function disturb(e:PointerEvent) {
       if(e.type==='pointermove' && (e.buttons || material.current.uniforms.time.value-last<.085)) return
-      drop(e.clientX,e.clientY)
+      drop(e.clientX,e.clientY,e.type === "pointermove" ? 1 : clickStrength)
     }
     ripple.current = drop
     canvas.addEventListener('pointermove',disturb)

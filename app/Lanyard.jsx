@@ -276,7 +276,8 @@ export default function Lanyard({
 
     const resize = new ResizeObserver(() => {
       resizeCanvas();
-      start();
+      // Resizing clears the canvas. Paint even when Team is still offscreen.
+      draw();
     });
 
     const intersection = new IntersectionObserver(([entry]) => {
@@ -286,7 +287,6 @@ export default function Lanyard({
     });
 
     container.append(canvas, handle);
-    resizeCanvas();
     resize.observe(container);
     resize.observe(track);
     intersection.observe(container);

@@ -23,7 +23,7 @@ varying vec3 ray;
 varying vec2 screen;
 uniform sampler2D sky, moon, reflection;
 uniform float time, aspect;
-uniform vec3 drops[12];
+uniform vec4 drops[12];
 uniform vec3 meteorStart, meteorEnd;
 uniform float meteorProgress;
 
@@ -81,7 +81,7 @@ vec2 ripple(vec2 p){
     if(age<2. && age>=0.){
       float d=distance(p,drops[i].xy)-age*1.25;
       vec2 delta=p-drops[i].xy;
-      wave+=delta/max(length(delta),.001)*sin(d*25.)*bell(d*3.8)*exp(-age*1.6)*smoothstep(0.,.12,age);
+      wave+=drops[i].w*delta/max(length(delta),.001)*sin(d*25.)*bell(d*3.8)*exp(-age*1.6)*smoothstep(0.,.12,age);
     }
   }
   return wave;
