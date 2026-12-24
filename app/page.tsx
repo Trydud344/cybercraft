@@ -80,7 +80,7 @@ export default function Home() {
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
           <path d="M8 1v13m-5-5 5 5 5-5"/>
         </svg>
-        {exploring ? 'Team' : <span><span className="scroll-prefix">Scroll to </span>Explore</span>}
+        {exploring ? 'KEEP SCROLLING' : <span><span className="scroll-prefix">Scroll to </span>Explore</span>}
       </button>
     </div>
     <header className="explore-nav" data-visible={exploring} inert={!exploring}>

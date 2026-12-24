@@ -63,6 +63,11 @@ html:has(.scene-loader[data-ready="false"]) {overflow: hidden}
   letter-spacing: .16em;
   text-transform: uppercase;
 }
+.robot-scene[data-exploring="true"] .scene-nav {
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
 .scene-nav:hover {color: white}
 /* OrbitControls writes inline touch-action on connect and dispose. */
 .robot-scene canvas {touch-action: pan-y !important}
