@@ -50,7 +50,8 @@ body nav-bar .nb-item:focus-visible, .mobile-nav-toggle:focus-visible, .mobile-n
 @media (prefers-reduced-motion: reduce) { .mobile-nav-panel { animation: none; } }
 
 .explore-nav {
-  position: absolute;
+  position: fixed;
+  z-index: 600;
   inset: max(24px, env(safe-area-inset-top)) 0 auto;
   --ink: #e4e6eb;
   --heading: #fff5df;

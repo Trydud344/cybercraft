@@ -1,40 +1,8 @@
-/* Translate one shared surface so the page edge and canvas can never separate. */
-.scene-track {
-  position: absolute;
-  inset: 0;
-  transform: translate3d(0,0,0);
-  transition: transform 900ms cubic-bezier(.64,0,.18,1);
-}
-html:has(main[data-reading="true"]) {overflow: hidden}
-main[data-reading="true"] .scene-track {transform: translate3d(0,-100%,0)}
-.sections {
-  height: 100%;
-  color: #eef2fa;
-  background: radial-gradient(ellipse at 82% 0%, #142033 0%, transparent 58%), #070a10;
-  border-top: 1px solid #bfd9f535;
-}
+.sections {color: #eef2fa; background: #070a10}
 .sections article {
-  position: absolute;
-  inset: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-color: #39445a transparent;
-  opacity: 0;
-  transform: translateY(-18px);
-  transition: opacity .21s, transform .32s ease;
-}
-.sections article[data-current="true"] {
-  opacity: 1;
-  transform: none;
-  transition: opacity .42s .17s, transform .6s cubic-bezier(.22,1,.36,1) .14s;
-}
-.sections::after {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto;
-  height: 120px;
-  pointer-events: none;
-  background: linear-gradient(#070a10db, transparent);
+  min-height: 100dvh;
+  background: radial-gradient(ellipse at 82% 0%, #142033 0%, transparent 58%);
+  border-top: 1px solid #bfd9f535;
 }
 .section-inner {
   display: grid;
@@ -66,9 +34,6 @@ main[data-reading="true"] .scene-track {transform: translate3d(0,-100%,0)}
   .section-intro h2 {font-size: 16vw}
   .explore-nav .mobile-nav-panel {border: 1px solid #bfd9f52a; border-radius: 20px}
   .mobile-nav-link.is-active {background: #ffffff10; border-radius: 14px}
-}
-@media (prefers-reduced-motion: reduce) {
-  .scene-track, .sections article[data-current] {transition: none}
 }
 
 .section-intro:has(+ .team-carousel-frame) {

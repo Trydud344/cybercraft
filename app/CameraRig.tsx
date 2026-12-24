@@ -3,13 +3,13 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { MathUtils, PerspectiveCamera, Spherical, Vector3 } from 'three'
 
-export type StageProps = {onExplore: (enabled:boolean)=>void}
+export type StageProps = {exploring:boolean}
 
 export function framing(aspect:number) {
   return Math.min(1,aspect*.7)
 }
 
-export function CameraRig({onExplore}:StageProps) {
+export function CameraRig({exploring}:StageProps) {
   const {size:{width,height},camera,gl} = useThree()
   const aspect = width/height
   const factor = framing(aspect)
@@ -36,16 +36,13 @@ export function CameraRig({onExplore}:StageProps) {
 
   useFrame((_,dt)=>{
     if(!(camera instanceof PerspectiveCamera)) return
-    const range = document.documentElement.scrollHeight-document.documentElement.clientHeight
-    // Scroll offsets can land a fractional CSS pixel short of the snap point.
-    const goal = range > 0 && scrollY >= range-1 ? 1 : MathUtils.clamp(scrollY/Math.max(1,range),0,1)
+    const goal = exploring ? 1 : 0
     const next = MathUtils.damp(progress.current,goal,9,dt)
     const t = progress.current = Math.abs(next-goal)<.002 ? goal : next
     if(free && goal>.998) return
     const unlocked = t===1 && goal===1
     if(free !== unlocked) {
       setFree(unlocked)
-      onExplore(unlocked)
     }
     // Return along an orbit instead of cutting through the assembly.
     pose.setFromVector3(delta.copy(camera.position).sub(target))

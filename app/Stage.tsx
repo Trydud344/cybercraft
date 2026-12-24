@@ -129,17 +129,8 @@ function supportsWebGL(){
 }
 const webgl=supportsWebGL()
 
-function ScenePreview({onReady,onExplore}:ReadyProps & StageProps){
+function ScenePreview({onReady}:ReadyProps){
   const phase=previewPhase(useSun())%4
-  useEffect(()=>{
-    function syncMode(){
-      const range=document.documentElement.scrollHeight-document.documentElement.clientHeight
-      onExplore(range>0 && window.scrollY>=range-1)
-    }
-    syncMode()
-    window.addEventListener('scroll',syncMode)
-    return ()=>window.removeEventListener('scroll',syncMode)
-  },[onExplore])
   const index=Math.floor(phase)
   const frames=[0,1,2,3]
   return <div className="scene-preview absolute inset-0 overflow-hidden"
@@ -152,11 +143,11 @@ function ScenePreview({onReady,onExplore}:ReadyProps & StageProps){
   </div>
 }
 
-export default function Stage({onExplore, onReady, ripple}:StageProps & ReadyProps & WaterProps){
-  if(!webgl) return <ScenePreview onExplore={onExplore} onReady={onReady}/>
+export default function Stage({exploring, onReady, ripple}:StageProps & ReadyProps & WaterProps){
+  if(!webgl) return <ScenePreview onReady={onReady}/>
   return <Canvas flat dpr={[1,1.6]} gl={{antialias:false,alpha:false}}
     camera={{position:[0,.82,6],fov:48,near:.05,far:500}} fallback={<div/>}>
-    <CameraRig onExplore={onExplore}/>
+    <CameraRig exploring={exploring}/>
     <Environment ripple={ripple} onReady={onReady}/>
     <EffectComposer multisampling={4}>
       <Bloom intensity={.65} luminanceThreshold={.85} luminanceSmoothing={.18} radius={.64} mipmapBlur/>

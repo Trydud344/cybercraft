@@ -102,8 +102,8 @@ export function TeamCarousel({ roles }: { roles: string[] }) {
     }
 
     function wheel(event: WheelEvent) {
-      if (event.ctrlKey) return
-      const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY
+      if (event.ctrlKey || (!event.shiftKey && Math.abs(event.deltaY) >= Math.abs(event.deltaX))) return
+      const delta = event.deltaX || event.deltaY
       const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? element.clientWidth : 1
       event.preventDefault()
       advance(delta * scale / items[0].getBoundingClientRect().width)

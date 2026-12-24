@@ -1,7 +1,8 @@
 @import "tailwindcss";
 body {background:radial-gradient(ellipse 32% 9% at 67% 65%, #ffe1b9, #182338 35%, transparent),#030610}
 
-html {scroll-snap-type: y mandatory; scrollbar-width: none}
+html {scrollbar-width: none; overscroll-behavior-y: none}
+html:has(.snap-point) {scroll-snap-type: y mandatory}
 html:has(.scene-loader[data-ready="false"]) {overflow: hidden}
 
 .scene-loader {
@@ -42,9 +43,10 @@ html:has(.scene-loader[data-ready="false"]) {overflow: hidden}
   .scene-loader, .loader-orbit {transition-duration: 150ms}
 }
 
-html, body, main {height: 100%}
+.robot-scene {position: relative; height: 100dvh; overflow: clip}
+.robot-scene[data-exploring="false"] {position: fixed; inset: 0}
 .snap-point {height: 88px; scroll-snap-align: start}
-.snap-point + .snap-point {height: 100%; scroll-snap-align: end}
+.snap-point + .snap-point {height: 100dvh; scroll-snap-align: end}
 .scene-nav {
   position: absolute;
   bottom: max(4vh, env(safe-area-inset-bottom));
@@ -64,7 +66,6 @@ html, body, main {height: 100%}
 .scene-nav:hover {color: white}
 /* OrbitControls writes inline touch-action on connect and dispose. */
 .robot-scene canvas {touch-action: pan-y !important}
-.robot-scene[data-exploring="true"] canvas {touch-action: none !important}
 @media (pointer: coarse) {
   .scene-nav {
     left: 50%;
@@ -105,18 +106,6 @@ body {font-family: "Space Grotesk Variable", sans-serif}
     text-align: center;
   }
 }
-@supports (animation-timeline: scroll()) {
-  .hero-title {
-    animation: title-exit linear both;
-    animation-timeline: scroll(root);
-    animation-range: 0% 40%;
-  }
-  @keyframes title-exit {
-    from {opacity: 1}
-    to {opacity: 0}
-  }
-}
-
 .sound-toggle {
   position: absolute;
   bottom: max(4vh, env(safe-area-inset-bottom));

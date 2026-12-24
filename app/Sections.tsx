@@ -30,14 +30,12 @@ const sections = {
   },
 }
 
-export type Section = keyof typeof sections
 export const labels = ['Robot', ...Object.keys(sections)] as const
 
-export function Sections({selected}: {selected: Section}) {
+export function Sections() {
   return <div className="sections">
     {Object.entries(sections).map(([name, section]) => (
-      <article key={name} aria-label={name} inert={name !== selected}
-        data-current={name === selected} tabIndex={0}>
+      <article key={name} id={name.toLowerCase()} aria-label={name}>
         <div className="section-inner">
           <div className="section-intro">
             <h2>{name}</h2>
