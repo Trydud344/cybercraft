@@ -6,10 +6,18 @@ import Lanyard from './Lanyard'
 export function TeamCarousel({ roles }: { roles: string[] }) {
   const track = useRef<HTMLUListElement>(null)
   const step = useRef<((distance: number) => void) | null>(null)
+  const [loadBadges, setLoadBadges] = useState(false)
   const [repeat, setRepeat] = useState(false)
 
   useEffect(() => {
     const element = track.current
+    // Defer the individual WebGL contexts until the carousel is near the viewport.
+    const visibility = new IntersectionObserver(([entry])=>{
+      if (!entry.isIntersecting) return
+      setLoadBadges(true)
+      visibility.disconnect()
+    }, {rootMargin:'120px'})
+    visibility.observe(element)
     // Keep a spare slot beyond the viewport for a seamless wrap. Narrow
     // screens already have enough slots with just the original badges.
     const resize = new ResizeObserver(() => {
@@ -17,7 +25,10 @@ export function TeamCarousel({ roles }: { roles: string[] }) {
       setRepeat(element.clientWidth > (roles.length - 1) * width)
     })
     resize.observe(element)
-    return () => resize.disconnect()
+    return () => {
+      visibility.disconnect()
+      resize.disconnect()
+    }
   }, [roles.length])
 
   useEffect(() => {
@@ -151,7 +162,9 @@ export function TeamCarousel({ roles }: { roles: string[] }) {
     <ul ref={track} className="team-carousel" aria-label="Team badges" tabIndex={0}>
       {(repeat ? roles.concat(roles) : roles).map((role, index) => (
         <li key={index} className="team-carousel-item" aria-hidden={index >= roles.length}>
-          <Lanyard className="team-carousel-badge" cardColor="#c9d6e8" strapColor="#3b67a0" />
+          {loadBadges
+            ? <Lanyard className="team-carousel-badge" cardColor="#c9d6e8" strapColor="#3b67a0" />
+            : <div className="team-carousel-badge" aria-hidden="true" />}
           <p>{role}</p>
         </li>
       ))}

@@ -143,11 +143,11 @@ function ScenePreview({onReady}:ReadyProps){
   </div>
 }
 
-export default function Stage({exploring, onReady, ripple}:StageProps & ReadyProps & WaterProps){
+export default function Stage({introProgress, exploring, onReady, ripple}:StageProps & ReadyProps & WaterProps){
   if(!webgl) return <ScenePreview onReady={onReady}/>
   return <Canvas flat dpr={[1,1.6]} gl={{antialias:false,alpha:false}}
     camera={{position:[0,.82,6],fov:48,near:.05,far:500}} fallback={<div/>}>
-    <CameraRig exploring={exploring}/>
+    <CameraRig introProgress={introProgress} exploring={exploring}/>
     <Environment ripple={ripple} onReady={onReady}/>
     <EffectComposer multisampling={4}>
       <Bloom intensity={.65} luminanceThreshold={.85} luminanceSmoothing={.18} radius={.64} mipmapBlur/>

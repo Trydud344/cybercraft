@@ -22,25 +22,37 @@ export default function Home() {
   const ready = sceneReady && navReady
   const [exploring, setExploring] = useState(false)
   const [active, setActive] = useState('#robot')
+  const introProgress = useRef(0)
+  const scene = useRef<HTMLDivElement>(null)
   const ripple = useRef<((x:number, y:number)=>void) | null>(null)
   const ambience = useRef<AmbienceHandle>(null)
 
   useLayoutEffect(()=>{
     if (!ready) return
     if (!exploring) {
-      // Only the intro has snap points. Replace them with the continuous page
-      // once the first scroll reaches Explore, keeping the same canvas mounted.
-      function enter() {
-        if (window.scrollY >= document.documentElement.scrollHeight - document.documentElement.clientHeight - 1) {
-          setExploring(true)
-        }
+      // Respond throughout the gesture. Only the one-way lock waits for
+      // scrollend so the first swipe cannot carry on into Team.
+      const endEvent = 'onscrollend' in document ? 'scrollend' : 'scroll'
+      function followScroll() {
+        const root = document.documentElement
+        const range = Math.max(1, root.scrollHeight - root.clientHeight)
+        const progress = Math.max(0, Math.min(1, window.scrollY / range))
+        introProgress.current = progress
+        scene.current?.style.setProperty('--intro-progress', String(progress))
       }
-      // Finish the initial swipe before making the rest of the page scrollable.
-      const event = 'onscrollend' in document ? 'scrollend' : 'scroll'
-      document.addEventListener(event, enter)
-      return ()=>document.removeEventListener(event, enter)
+      function enter() {
+        if (introProgress.current >= .98) setExploring(true)
+      }
+      followScroll()
+      document.addEventListener('scroll', followScroll)
+      document.addEventListener(endEvent, enter)
+      return ()=>{
+        document.removeEventListener('scroll', followScroll)
+        document.removeEventListener(endEvent, enter)
+      }
     }
 
+    scene.current?.style.setProperty('--intro-progress', '1')
     window.scrollTo({top:0, behavior:'instant'})
     const sections = Array.from(document.querySelectorAll<HTMLElement>('.sections article'))
     function syncNav() {
@@ -66,8 +78,8 @@ export default function Home() {
     <div className="scene-loader" data-ready={ready} role="status" aria-label="Loading" aria-hidden={ready}>
       <span className="loader-orbit" />
     </div>
-    <div id="robot" className="robot-scene touch-manipulation" inert={!ready} data-exploring={exploring}>
-      <Stage ripple={ripple} exploring={exploring} onReady={sceneReady ? undefined : () => setSceneReady(true)}/>
+    <div ref={scene} id="robot" className="robot-scene touch-manipulation" inert={!ready} data-exploring={exploring}>
+      <Stage introProgress={introProgress} ripple={ripple} exploring={exploring} onReady={sceneReady ? undefined : () => setSceneReady(true)}/>
       <Ambience ref={ambience} active={exploring && active==='#robot'}/>
       <h1 className="hero-title" data-exploring={exploring} inert={exploring}>Cybercraft</h1>
       <button className="scene-nav" onClick={event => {

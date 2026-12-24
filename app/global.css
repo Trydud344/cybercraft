@@ -45,7 +45,7 @@ html:has(.scene-loader[data-ready="false"]) {overflow: hidden}
 
 .robot-scene {position: relative; height: 100dvh; overflow: clip}
 .robot-scene[data-exploring="false"] {position: fixed; inset: 0}
-.snap-point {height: 88px; scroll-snap-align: start}
+.snap-point {height: 48px; scroll-snap-align: start}
 .snap-point + .snap-point {height: 100dvh; scroll-snap-align: end}
 .scene-nav {
   position: absolute;
@@ -97,7 +97,8 @@ body {font-family: "Space Grotesk Variable", sans-serif}
   font: 400 min(7vw,15vh)/1 var(--font-opencode), monospace;
   text-align: left;
   text-shadow: 0 0 .45em #b8d7ff21;
-  transition: opacity .25s ease;
+  opacity: clamp(0, 1 - var(--intro-progress, 0) * 2, 1);
+  transition: opacity .18s ease;
 }
 .hero-title[data-exploring="true"] {opacity: 0}
 @media (max-aspect-ratio: 7/5) {
@@ -134,9 +135,9 @@ body {font-family: "Space Grotesk Variable", sans-serif}
   object-fit: cover;
   object-position: 70% center;
   transform-origin: right center;
-  transition: transform .7s ease, opacity .25s linear;
+  transform: scale(calc(1 + var(--intro-progress, 0) * var(--zoom, .65)));
+  transition: transform .45s cubic-bezier(.22,.61,.36,1), opacity .25s linear;
 }
-.robot-scene[data-exploring="true"] .scene-preview img {transform: scale(1.65)}
 @media (max-aspect-ratio: 7/5) {
   .scene-preview {background: #090f1a}
   .scene-preview img {
@@ -146,5 +147,5 @@ body {font-family: "Space Grotesk Variable", sans-serif}
     mask-image: linear-gradient(transparent, black 24%);
     transform-origin: center;
   }
-  .robot-scene[data-exploring="true"] .scene-preview img {transform: scale(1.1)}
+  .scene-preview {--zoom: .1}
 }

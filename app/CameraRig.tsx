@@ -1,24 +1,21 @@
 import { OrbitControls } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { MathUtils, PerspectiveCamera, Spherical, Vector3 } from 'three'
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
 
-export type StageProps = {exploring:boolean}
+export type StageProps = {exploring:boolean, introProgress:RefObject<number>}
 
 export function framing(aspect:number) {
   return Math.min(1,aspect*.7)
 }
 
-export function CameraRig({exploring}:StageProps) {
+export function CameraRig({exploring,introProgress}:StageProps) {
   const {size:{width,height},camera,gl} = useThree()
   const aspect = width/height
   const factor = framing(aspect)
   const target = useMemo(()=>new Vector3(0,.78*factor,0),[factor])
   const [free,setFree] = useState(false)
   const progress = useRef(0)
-  const initialized = useRef(false)
-  const pose = useMemo(()=>new Spherical(),[])
-  const delta = useMemo(()=>new Vector3(),[])
   const landscape = MathUtils.smoothstep(aspect,.72,1.26)
   // Half-diagonal of the CAD bounds at full scale, with a small margin.
   const halfFov = Math.atan(Math.tan(Math.PI*48/360)*Math.min(1,aspect))
@@ -35,23 +32,14 @@ export function CameraRig({exploring}:StageProps) {
   },[gl])
 
   useFrame((_,dt)=>{
-    if(!(camera instanceof PerspectiveCamera)) return
-    const goal = exploring ? 1 : 0
-    const next = MathUtils.damp(progress.current,goal,9,dt)
-    const t = progress.current = Math.abs(next-goal)<.002 ? goal : next
-    if(free && goal>.998) return
-    const unlocked = t===1 && goal===1
-    if(free !== unlocked) {
-      setFree(unlocked)
-    }
-    // Return along an orbit instead of cutting through the assembly.
-    pose.setFromVector3(delta.copy(camera.position).sub(target))
-    const blend = initialized.current ? 1-Math.exp(-10*dt) : 1
-    initialized.current = true
-    pose.theta = MathUtils.lerp(pose.theta,0,blend)
-    pose.phi = MathUtils.lerp(pose.phi,1.54,blend)
-    pose.radius = MathUtils.lerp(pose.radius,6.35-.55*t,blend)
-    camera.position.setFromSpherical(pose).add(target)
+    if(free || !(camera instanceof PerspectiveCamera)) return
+    const goal = exploring ? 1 : introProgress.current
+    // Ease framing and dolly together. A slow frame should not skip the move.
+    const next = MathUtils.damp(progress.current,goal,6,Math.min(dt,1/30))
+    progress.current = Math.abs(next-goal)<.012 ? goal : next
+    const t = MathUtils.smoothstep(progress.current,0,1)
+    if(exploring && t===1) setFree(true)
+    camera.position.setFromSphericalCoords(6.35-.55*t,1.54,0).add(target)
     camera.lookAt(target)
     const intro = 1-t
     if(intro===0) camera.clearViewOffset()
