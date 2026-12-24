@@ -1,7 +1,7 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Robot } from "./Robot"
 import { CameraRig, type StageProps } from "./CameraRig"
-import { useFBO } from '@react-three/drei'
+import { useFBO, useTexture } from '@react-three/drei'
 import { Bloom, EffectComposer } from '@react-three/postprocessing'
 import { ShaderMaterial, Plane, Raycaster, Vector2, Vector3 } from 'three'
 import { Suspense, useRef, useMemo, useEffect, type RefObject } from 'react'
@@ -39,16 +39,18 @@ function Environment({onReady, ripple}: ReadyProps & WaterProps) {
     return ()=>observer.disconnect()
   },[gl,setFrameloop,invalidate])
   const reflection = useFBO(768,512)
+  // NASA SVS, Moon Phase and Libration 2024, frame 0594 (https://svs.gsfc.nasa.gov/5187/)
+  const moon = useTexture((process.env.NEXT_PUBLIC_BASE_PATH || '') + '/moon.jpg')
   const material = useRef<ShaderMaterial>(null!)
   const duration = useRef(1)
   const nextMeteor = useRef(0)
   const uniforms = useMemo(()=>({
-    reflection:{value:reflection.texture}, sky:{value:makeSky()}, time:{value:0},
+    reflection:{value:reflection.texture}, sky:{value:makeSky()}, moon:{value:moon}, time:{value:0},
     meteorStart:{value:new Vector3()}, meteorEnd:{value:new Vector3()},
     meteorProgress:{value:1},
     drops:{value:Array.from({length:12},()=>new Vector3(0,0,-10))},
     aspect:{value:1}
-  }),[])
+  }),[moon])
   useFrame(({size},dt)=>{
     const u = material.current.uniforms
     u.time.value += Math.min(dt,.1)
@@ -85,7 +87,7 @@ function Environment({onReady, ripple}: ReadyProps & WaterProps) {
       last = now
     }
     function disturb(e:PointerEvent) {
-      if(e.type==='pointermove' && (e.buttons || uniforms.time.value-last<.085)) return
+      if(e.type==='pointermove' && (e.buttons || material.current.uniforms.time.value-last<.085)) return
       drop(e.clientX,e.clientY)
     }
     ripple.current = drop
@@ -116,7 +118,7 @@ export default function Stage({onExplore, onReady, ripple}:StageProps & ReadyPro
     <CameraRig onExplore={onExplore}/>
     <Environment ripple={ripple} onReady={onReady}/>
     <EffectComposer multisampling={4}>
-      <Bloom intensity={.24} luminanceThreshold={.55} mipmapBlur/>
+      <Bloom intensity={.65} luminanceThreshold={.85} luminanceSmoothing={.18} radius={.64} mipmapBlur/>
     </EffectComposer>
   </Canvas>
 }

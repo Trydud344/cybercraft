@@ -1,3 +1,4 @@
+import { moonPosition } from './ocean'
 import { framing } from "./CameraRig"
 import { useGLTF } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
@@ -40,10 +41,10 @@ export function Robot({reflection}: {reflection: WebGLRenderTarget}) {
     ocean.visible = true
   })
   return <group ref={group}>
-    <hemisphereLight args={['#dbe9ff','#878aaf',1.05]}/>
-    <directionalLight position={[-4,6,3]} intensity={3.1} color="#fff4e3"/>
-    <directionalLight position={[3,3,-4]} intensity={5} color="#bad9ff"/>
-    <directionalLight position={[1,1,5]} intensity={.85}/>
+    <hemisphereLight args={['#dbe9ff','#878aaf',.59]}/>
+    <directionalLight position={[-4,6,3]} intensity={2.25} color="#fff4e3"/>
+    <directionalLight position={[3,3,-4]} intensity={2.45} color="#bad9ff"/>
+    <directionalLight position={moonPosition(aspect)} intensity={2.1} color="#dceaff"/>
     <group scale={scale} rotation-y={.64}>
       <primitive object={model} position={offset}/>
     </group>

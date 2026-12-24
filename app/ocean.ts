@@ -1,5 +1,13 @@
 import { waves } from './waves'
 
+// The sunrise shifts with framing. Keep the moon and its light opposite it.
+const dawnOffset = 0.095
+const moonAltitude = 0.245
+export function moonPosition(aspect: number): [number, number, number] {
+  const azimuth = Math.atan(dawnOffset * Math.min(aspect, 1.8))
+  return [-Math.sin(azimuth), Math.tan(moonAltitude), Math.cos(azimuth)]
+}
+
 export const vertexShader = /* glsl */ `
 varying vec3 ray;
 varying vec2 screen;
@@ -13,7 +21,7 @@ void main(){
 export const fragmentShader = /* glsl */ `
 varying vec3 ray;
 varying vec2 screen;
-uniform sampler2D sky, reflection;
+uniform sampler2D sky, moon, reflection;
 uniform float time, aspect;
 uniform vec3 drops[12];
 uniform vec3 meteorStart, meteorEnd;
@@ -53,6 +61,19 @@ vec3 stars(float az, float elevation, float blur){
   return meteor(az,elevation) + texture2D(sky,uv,blur).rgb*veil*(1.05+.016*sin(time*.8+uv.x*2457.+uv.y*643.));
 }
 
+// Tangent plane facing the observer, opposite the dawn azimuth.
+vec2 moonOffset(vec3 direction, float center){
+  vec3 horizon=vec3(-sin(center),0.,cos(center));
+  vec3 right=vec3(-cos(center),0.,-sin(center));
+  vec3 up=vec3(0.,1.,0.);
+  float altitude=${moonAltitude};
+  vec3 axis=horizon*cos(altitude)+up*sin(altitude);
+  vec3 vertical=up*cos(altitude)-horizon*sin(altitude);
+  if(dot(direction,axis)<=0.) return vec2(10.);
+  return vec2(dot(direction,right),dot(direction,vertical))
+       /max(.01,dot(direction,axis));
+}
+
 vec2 ripple(vec2 p){
   vec2 wave=vec2(0.);
   for(int i=0;i<12;i++){
@@ -70,15 +91,31 @@ void main(){
   vec3 dir=normalize(ray);
   float az=atan(dir.x,-dir.z);
   float h=asin(dir.y);
-  float center=atan(.095*min(aspect,1.8));
+  float center=atan(${dawnOffset}*min(aspect,1.8));
   float x=sin(az-center);
   float front=smoothstep(-.4,.6,cos(az-center));
   vec3 warm=vec3(1.,.82,.61);
   vec3 c=vec3(.012,.019,.047);
+  vec3 silver=vec3(.75,.86,1.);
+  float radius=.029;
+  vec3 lunarRadiance=vec3(0.);
   if(h>=0.){
     c+=vec3(.032,.037,.052)*bell(x*1.65)*bell((h-.13)*6.);
     c+=vec3(.036,.105,.18)*bell(x*3.)*bell(h*25.)*front;
     c+=stars(az,h,-.45);
+    vec2 offset=moonOffset(dir,center);
+    float d=length(offset);
+    float edge=max(.0001,fwidth(d));
+    c+=silver*.067*bell(d/.19);
+    if(d<radius+edge){
+      // The 626px lunar disc is centered in a 730px square.
+      vec3 surface=texture2D(moon,.5+offset*(313./730.)/radius).rgb;
+      float mask=1.-smoothstep(radius-edge,radius+edge,d);
+      // Feed linear HDR light to bloom after scene occlusion and intro shading.
+      float terrain=dot(surface,vec3(.2126,.7152,.0722));
+      lunarRadiance=vec3(.94,.97,1.)*4.5*pow(terrain,3.2)*mask;
+      c*=1.-mask;
+    }
   }else{
     // Intersect the view ray with the infinite water plane.
     vec2 p=cameraPosition.xz+dir.xz*cameraPosition.y/max(.0001,-dir.y);
@@ -102,6 +139,13 @@ void main(){
     c+=front*warm*bell(dx*5.)*pow(sheen,5.)*.46;
     float elevation=y+.23*sin(min(y*3.5,1.57))*(1.-smoothstep(.55,1.57,y));
     c+=stars(bearing,elevation,-.3)*(.32+.32*fresnel);
+    // Wave slopes spread the moon vertically into broken silver highlights.
+    vec3 facet=normalize(vec3(-slope.x*4.,1.,-slope.y*7.));
+    vec2 lunar=moonOffset(reflect(dir,facet),center);
+    float glint=bell(length(lunar)/radius);
+    float haze=bell(lunar.x/.115)*bell(lunar.y/.26);
+    float glitter=bell(lunar.x/.275)*bell(lunar.y/.34)*pow(sheen,4.);
+    c+=silver*(1.65*glint+.16*haze+.55*glitter)*(.38+.62*fresnel);
     vec2 shift=vec2(slope.x/aspect,tilt)*1.6;
     vec4 bot=texture2D(reflection,screen+shift);
     c*=1.-.7*exp(-dot(p,p)*.55);
@@ -112,5 +156,6 @@ void main(){
   c*=1.-.52*smoothstep(.78,1.33,aspect)*(1.-smoothstep(.0,.62,screen.x));
   c+=(hash(gl_FragCoord.xy)-.5)*.005;
   gl_FragColor=sRGBTransferEOTF(vec4(max(c,0.),1.));
+  gl_FragColor.rgb+=lunarRadiance;
   #include <colorspace_fragment>
 }`
