@@ -3,7 +3,9 @@ body {background:radial-gradient(ellipse 32% 9% at 67% 65%, #ffe1b9, #182338 35%
 
 html {scrollbar-width: none; overscroll-behavior-y: none}
 html:has(.snap-point) {scroll-snap-type: y mandatory}
-html:has(.scene-loader[data-ready="false"]) {overflow: hidden}
+html:has(.scene-loader[data-ready="false"]), html:has(main[data-locked="true"]) {overflow: hidden}
+main[data-locked="true"] .robot-scene {touch-action: none}
+main[data-locked="true"] .robot-scene canvas {touch-action: none !important}
 
 .scene-loader {
   position: fixed;
@@ -71,20 +73,6 @@ html:has(.scene-loader[data-ready="false"]) {overflow: hidden}
 .scene-nav:hover {color: white}
 /* OrbitControls writes inline touch-action on connect and dispose. */
 .robot-scene canvas {touch-action: pan-y !important}
-@media (pointer: coarse) {
-  .scene-nav {
-    left: 50%;
-    transform: translateX(-50%);
-    white-space: nowrap;
-    padding: 0 20px;
-    border-radius: 999px;
-    border: 1px solid #d7dfee55;
-    background: #070e1dbd;
-    touch-action: manipulation;
-  }
-  .scroll-prefix {display: none}
-}
-
 body {font-family: "Space Grotesk Variable", sans-serif}
 .hero-title {
   position: absolute;
@@ -148,4 +136,12 @@ body {font-family: "Space Grotesk Variable", sans-serif}
     transform-origin: center;
   }
   .scene-preview {--zoom: .1}
+}
+
+@media (max-aspect-ratio: 3/5) {
+  .scene-preview {--zoom: 0}
+  .scene-preview img {
+    height: min(80%, 158vw);
+    object-position: 81% center;
+  }
 }

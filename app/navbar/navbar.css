@@ -38,10 +38,15 @@ body nav-bar .nb-item:hover { text-decoration: underline; }
 body nav-bar .nb-item.active { font-weight: 700; }
 body nav-bar .nb-item::after { content: attr(data-label); display: block; font-weight: 700; visibility: hidden; height: 0; overflow: hidden; }
 body nav-bar .nb-item:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-@media (max-width: 520px) {
-  body nav-bar {padding-inline: 2vw}
+@media (max-width: 768px), (pointer: coarse) {
+  body nav-bar {
+    padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
+  }
+  body nav-bar .nb-bar {width: 100%}
+
   body nav-bar .nb-item {
-    padding: 14px clamp(4px, 5vw - 10px, 16px);
+    flex: 1 1 0;
+    padding: 14px 0;
     font-size: clamp(11px, 3.8vw, 15px);
   }
 }

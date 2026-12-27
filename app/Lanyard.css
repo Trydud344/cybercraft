@@ -51,3 +51,11 @@
   background: var(--strap-color);
   border-bottom: 0.45rem solid #aebacb;
 }
+
+@media (max-width: 768px), (pointer: coarse) {
+  .lanyard-handle, .lanyard-handle:active {cursor: pointer}
+}
+.lanyard-fallback.is-flipped {transform: translateX(-50%) rotateY(180deg)}
+@media (prefers-reduced-motion: no-preference) {
+  .lanyard-fallback {transition: transform .48s ease}
+}

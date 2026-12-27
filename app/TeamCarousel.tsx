@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { mobileQuery } from './mobile'
 import Lanyard from './Lanyard'
 
 export function TeamCarousel({ roles }: { roles: string[] }) {
@@ -42,7 +43,11 @@ export function TeamCarousel({ roles }: { roles: string[] }) {
     let angularSpeed = 0
     let frame = 0
     let previousTime = 0
+    const mobile = matchMedia(mobileQuery)
     let touch: Touch | undefined
+    let horizontal = false
+    let lastMove = 0
+    let swipeSpeed = 0
 
     function positionItems() {
       // Rotate the rendered badges around their anchors without redrawing
@@ -92,7 +97,7 @@ export function TeamCarousel({ roles }: { roles: string[] }) {
     }
 
     function advance(distance: number, immediate = false) {
-      if (element.querySelector('.lanyard-handle:active')) return
+      if (element.querySelector('[data-raised] .lanyard-handle:active')) return
       destination += distance
       if (reducedMotion.matches) {
         cancelAnimationFrame(frame)
@@ -113,7 +118,7 @@ export function TeamCarousel({ roles }: { roles: string[] }) {
     }
 
     function wheel(event: WheelEvent) {
-      if (event.ctrlKey || event.metaKey) return
+      if (event.ctrlKey || event.metaKey || (mobile.matches && Math.abs(event.deltaY) >= Math.abs(event.deltaX))) return
       const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY
       const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? element.clientWidth : 1
       event.preventDefault()
@@ -127,17 +132,38 @@ export function TeamCarousel({ roles }: { roles: string[] }) {
     }
 
     function touchStart(event: TouchEvent) {
-      const onBadge = event.target instanceof Element && event.target.closest('.lanyard-handle')
-      touch = !onBadge && event.touches.length === 1 ? event.touches[0] : undefined
+      touch = event.touches.length === 1 ? event.touches[0] : undefined
+      horizontal = false
+      lastMove = event.timeStamp
+      swipeSpeed = 0
     }
 
     function touchMove(event: TouchEvent) {
       if (!touch || event.touches.length !== 1) return
       const next = event.touches[0]
       if (next.identifier !== touch.identifier) return
-      const distance = touch.clientX - next.clientX
+      const dx = touch.clientX - next.clientX
+      const dy = touch.clientY - next.clientY
+      if (!horizontal) {
+        if (Math.hypot(dx,dy) < 6) return
+        if (Math.abs(dy) >= Math.abs(dx)) {
+          touch = undefined
+          return
+        }
+        horizontal = true
+      }
+      const distance = dx / items[0].getBoundingClientRect().width
+      swipeSpeed = distance / Math.max(8, event.timeStamp - lastMove)
+      lastMove = event.timeStamp
       touch = next
-      advance(distance / items[0].getBoundingClientRect().width, true)
+      advance(distance, true)
+    }
+
+    function touchEnd(event: TouchEvent) {
+      if (touch && horizontal && !reducedMotion.matches && event.type === 'touchend' && event.timeStamp - lastMove < 90) {
+        advance(Math.max(-1, Math.min(1, swipeSpeed * 150)))
+      }
+      touch = undefined
     }
 
     positionItems()
@@ -147,6 +173,8 @@ export function TeamCarousel({ roles }: { roles: string[] }) {
     element.addEventListener('keydown', keydown)
     element.addEventListener('touchstart', touchStart, { passive: true })
     element.addEventListener('touchmove', touchMove, { passive: true })
+    element.addEventListener('touchend', touchEnd)
+    element.addEventListener('touchcancel', touchEnd)
     return () => {
       step.current = null
       cancelAnimationFrame(frame)
@@ -155,6 +183,8 @@ export function TeamCarousel({ roles }: { roles: string[] }) {
       element.removeEventListener('keydown', keydown)
       element.removeEventListener('touchstart', touchStart)
       element.removeEventListener('touchmove', touchMove)
+      element.removeEventListener('touchend', touchEnd)
+      element.removeEventListener('touchcancel', touchEnd)
     }
   }, [roles.length, repeat])
 

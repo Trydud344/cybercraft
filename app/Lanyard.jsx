@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { mobileQuery } from './mobile';
 import './Lanyard.css';
 
 // Adapted from the supplied React Bits Lanyard. The badge faces use canvas
@@ -216,6 +217,8 @@ export default function Lanyard({
     function down(event) {
       if (event.button !== 0 || pointer) return;
       pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, dragged: false };
+      pointer.canDrag = event.pointerType !== 'touch' && !matchMedia(mobileQuery).matches;
+      if (!pointer.canDrag) return;
       // The carousel can be swinging. Grab the projected center before
       // switching from the rotated slot to the full-width drag canvas.
       const bounds = handle.getBoundingClientRect();
@@ -229,7 +232,7 @@ export default function Lanyard({
     function move(event) {
       if (event.pointerId !== pointer?.id) return;
       pointer.dragged ||= Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) > 6;
-      if (!pointer.dragged) return;
+      if (!pointer.dragged || !pointer.canDrag) return;
       if (!expanded) {
         expanded = true;
         container.setAttribute('data-raised', '');
@@ -244,7 +247,7 @@ export default function Lanyard({
     function release(event) {
       if (event.pointerId !== pointer?.id) return;
       if (!pointer.dragged && event.type === 'pointerup') turn = turn === 0 ? Math.PI : 0;
-      if (pointer.dragged) position.copy(target);
+      if (pointer.canDrag && pointer.dragged) position.copy(target);
       pointer = null;
       start();
     }
@@ -322,6 +325,6 @@ export default function Lanyard({
   }, [frontImage, backImage, cardColor, strapColor, imageFit]);
 
   return <div ref={root} className={`lanyard ${className}`.trim()} style={style} aria-hidden="true">
-    <div className="lanyard-fallback" style={{ '--badge-color': cardColor, '--strap-color': strapColor }} />
+    <div className="lanyard-fallback" onClick={event=>event.currentTarget.classList.toggle('is-flipped')} style={{ '--badge-color': cardColor, '--strap-color': strapColor }} />
   </div>;
 }

@@ -3,33 +3,34 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
 
-export type StageProps = {exploring:boolean, introProgress:RefObject<number>}
+export type StageProps = {locked:boolean, exploring:boolean, introProgress:RefObject<number>}
 
 export function framing(aspect:number) {
   return Math.min(1,aspect*.7)
 }
 
-export function CameraRig({exploring,introProgress}:StageProps) {
+export function CameraRig({locked,exploring,introProgress}:StageProps) {
   const {size:{width,height},camera,gl} = useThree()
   const aspect = width/height
   const factor = framing(aspect)
   const target = useMemo(()=>new Vector3(0,.78*factor,0),[factor])
   const [free,setFree] = useState(false)
-  const progress = useRef(0)
+  const progress = useRef(exploring ? 1 : 0)
   const landscape = MathUtils.smoothstep(aspect,.72,1.26)
   // Half-diagonal of the CAD bounds at full scale, with a small margin.
   const halfFov = Math.atan(Math.tan(Math.PI*48/360)*Math.min(1,aspect))
   const closest = 2.16*factor/Math.sin(halfFov)
 
   useEffect(()=>{
-    // Leave ordinary wheel events to the document, including on the way back.
+    // In the locked mobile view OrbitControls owns both swipes and wheel zoom.
+    if(locked) return
     const canvas = gl.domElement
     function wheel(event:WheelEvent) {
       if(!event.shiftKey && !event.ctrlKey) event.stopImmediatePropagation()
     }
     canvas.addEventListener('wheel',wheel,true)
     return ()=>canvas.removeEventListener('wheel',wheel,true)
-  },[gl])
+  },[gl,locked])
 
   useFrame((_,dt)=>{
     if(free || !(camera instanceof PerspectiveCamera)) return
@@ -51,5 +52,5 @@ export function CameraRig({exploring,introProgress}:StageProps) {
   return free ? <OrbitControls domElement={gl.domElement} target={target}
     enablePan={false} minDistance={closest} maxDistance={10}
     minPolarAngle={.14} maxPolarAngle={Math.acos((.14-target.y)/10)}
-    rotateSpeed={.62} dampingFactor={.075}/> : null
+    reverseVerticalOrbit={locked} rotateSpeed={.62} dampingFactor={.075}/> : null
 }

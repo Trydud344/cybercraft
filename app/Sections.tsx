@@ -32,8 +32,8 @@ const sections = {
 
 export const labels = ['Robot', ...Object.keys(sections)] as const
 
-export function Sections() {
-  return <div className="sections">
+export function Sections({locked}: {locked:boolean}) {
+  return <div className="sections" inert={locked}>
     {Object.entries(sections).map(([name, section]) => (
       <article key={name} id={name.toLowerCase()} aria-label={name}>
         <div className="section-inner">
