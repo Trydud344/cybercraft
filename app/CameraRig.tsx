@@ -52,5 +52,5 @@ export function CameraRig({locked,exploring,introProgress}:StageProps) {
   return free ? <OrbitControls domElement={gl.domElement} target={target}
     enablePan={false} minDistance={closest} maxDistance={10}
     minPolarAngle={.14} maxPolarAngle={Math.acos((.14-target.y)/10)}
-    reverseVerticalOrbit={locked} rotateSpeed={.62} dampingFactor={.075}/> : null
+    rotateSpeed={.62} dampingFactor={.075}/> : null
 }
