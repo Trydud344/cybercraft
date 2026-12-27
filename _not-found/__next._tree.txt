@@ -1,4 +1,4 @@
 :HL["/cybercraft/_next/static/chunks/0aun1_-o-u9ii.css","style"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"/_not-found","h":96,"c":"$Q2"}]]
-0:{"b":"i-xQMaLs2jyxzKO-RhgYr","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"3DSoqr1aJAYvpokvffV_P","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
