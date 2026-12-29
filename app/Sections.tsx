@@ -1,4 +1,5 @@
 import { TeamCarousel } from './TeamCarousel'
+import { TextBackground } from './TextBackground'
 
 const sections = {
   Team: {
@@ -34,6 +35,7 @@ export const labels = ['Robot', ...Object.keys(sections)] as const
 
 export function Sections({locked}: {locked:boolean}) {
   return <div className="sections" inert={locked}>
+    <TextBackground locked={locked} />
     {Object.entries(sections).map(([name, section]) => (
       <article key={name} id={name.toLowerCase()} aria-label={name}>
         <div className="section-inner">

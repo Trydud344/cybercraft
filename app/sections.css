@@ -1,7 +1,13 @@
-.sections {color: #eef2fa; background: #070a10}
+.sections {
+  position: relative;
+  isolation: isolate;
+  color: #eef2fa;
+  background: #02040a;
+}
 .sections article {
   min-height: 100dvh;
-  background: radial-gradient(ellipse at 82% 0%, #142033 0%, transparent 58%);
+  position: relative;
+  z-index: 1;
   border-top: 1px solid #bfd9f535;
 }
 .section-inner {

@@ -12,6 +12,7 @@ body nav-bar {
   display: flex;
   justify-content: center;
   padding: 0 24px 24px;
+  padding-inline: max(24px, env(safe-area-inset-left)) max(24px, env(safe-area-inset-right));
   isolation: isolate;
 }
 body nav-bar .nb-bar {
@@ -38,7 +39,12 @@ body nav-bar .nb-item:hover { text-decoration: underline; }
 body nav-bar .nb-item.active { font-weight: 700; }
 body nav-bar .nb-item::after { content: attr(data-label); display: block; font-weight: 700; visibility: hidden; height: 0; overflow: hidden; }
 body nav-bar .nb-item:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-@media (max-width: 768px), (pointer: coarse) {
+/* Touch devices with enough room keep the centered, content-sized pill. */
+@media (pointer: coarse) {
+  body nav-bar .nb-item {padding-block: 13px}
+}
+
+@media (max-width: 520px) {
   body nav-bar {
     padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right));
   }

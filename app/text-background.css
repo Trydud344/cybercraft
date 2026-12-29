@@ -1,0 +1,129 @@
+/* Clip the viewport-fixed field to the text sections. */
+.text-background {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  clip-path: inset(0);
+}
+
+.text-background-field {
+  --cursor-x: 50%;
+  --cursor-y: 50%;
+  --cursor-glow: 0;
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+  background: linear-gradient(135deg, #02040a 0%, #050b1a 54%, #02040a 100%);
+  contain: layout paint;
+}
+
+.text-background-field::before,
+.text-background-field::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background-size: 24px 24px;
+  background-position: center;
+}
+
+.text-background-field::before {
+  background-image: radial-gradient(circle, rgba(125, 211, 252, 0.22) 1px, transparent 1.4px);
+}
+
+.text-background-field::after {
+  background-image: radial-gradient(circle, rgba(125, 211, 252, 0.85) 1.1px, transparent 1.5px);
+  mask-image: radial-gradient(circle 180px at var(--cursor-x) var(--cursor-y), black, transparent);
+  opacity: var(--cursor-glow);
+  transition: opacity 180ms ease;
+}
+
+.text-background-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.text-background-field span {
+  position: absolute;
+  z-index: 3;
+  aspect-ratio: 1;
+  opacity: 0.58;
+  background: linear-gradient(145deg, rgba(0, 240, 255, 0.1), rgba(0, 153, 255, 0.012));
+  clip-path: polygon(50% 0, 0 100%, 100% 100%);
+  animation: triangleDrift 26s ease-in-out infinite alternate;
+}
+
+.text-background-field span:nth-child(1) {
+  top: 13%;
+  left: 11%;
+  width: 58px;
+}
+
+.text-background-field span:nth-child(2) {
+  top: 32%;
+  right: 16%;
+  width: 34px;
+  background: linear-gradient(145deg, rgba(0, 240, 255, 0.09), rgba(29, 78, 216, 0.012));
+  animation-delay: -9s;
+  animation-duration: 31s;
+}
+
+.text-background-field span:nth-child(3) {
+  top: 63%;
+  left: 7%;
+  width: 72px;
+  animation-delay: -17s;
+  animation-duration: 34s;
+}
+
+.text-background-field span:nth-child(4) {
+  top: 78%;
+  right: 12%;
+  width: 45px;
+  background: linear-gradient(145deg, rgba(0, 153, 255, 0.08), rgba(0, 153, 255, 0.01));
+  animation-delay: -5s;
+  animation-duration: 29s;
+}
+
+.text-background-field span:nth-child(5) {
+  top: 47%;
+  left: 47%;
+  width: 28px;
+  animation-delay: -22s;
+  animation-duration: 36s;
+}
+
+.text-background-field span:nth-child(6) {
+  top: 19%;
+  right: 42%;
+  width: 38px;
+  background: linear-gradient(145deg, rgba(0, 240, 255, 0.08), rgba(0, 240, 255, 0.01));
+  animation-delay: -13s;
+  animation-duration: 32s;
+}
+
+@keyframes triangleDrift {
+  from { transform: translate3d(0, 0, 0) rotate(-8deg); }
+  to { transform: translate3d(12px, -18px, 0) rotate(8deg); }
+}
+
+@media (max-width: 640px) {
+  .text-background-field span:nth-child(n+5) { display: none; }
+}
+
+.text-background-field[data-visible="false"] span,
+.text-background-field[data-static="true"] span {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .text-background-field span { animation: none; }
+}
