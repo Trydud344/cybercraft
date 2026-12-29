@@ -128,3 +128,116 @@
   letter-spacing: -.025em;
   color: #d6e2f2;
 }
+
+#projects .section-intro {margin-bottom: clamp(40px, 6vh, 72px)}
+.projects-list {--accent: #a7ceff}
+.projects-list li {
+  display: grid;
+  align-items: center;
+  gap: 24px;
+}
+.projects-list li + li {
+  margin-top: clamp(32px, 4vw, 56px);
+  padding-top: clamp(32px, 4vw, 56px);
+  border-top: 1px solid #c9d6ec29;
+}
+.projects-list img {
+  width: 100%;
+  border-radius: 18px;
+  outline: 1px solid #bfd9f535;
+  outline-offset: -1px;
+}
+.projects-list h3 {
+  font-size: clamp(36px, 3.8vw, 56px);
+  letter-spacing: -.05em;
+  line-height: 1.1;
+}
+.projects-list p {
+  margin: 16px 0 28px;
+  color: #bcc9dc;
+  font-size: clamp(16px, 1.4vw, 20px);
+  line-height: 1.55;
+  max-width: 42ch;
+}
+.project-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.project-actions a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 0 clamp(12px, 2vw, 28px);
+  border: 1px solid #bfd9f560;
+  border-radius: 999px;
+  font-weight: 500;
+  scroll-margin-top: calc(var(--nav-bottom) + 16px);
+  transition: background-color 180ms, border-color 180ms;
+}
+.project-actions a:first-child {
+  min-width: clamp(132px, 14vw, 192px);
+  background: var(--accent);
+  color: #061225;
+  font-size: 18px;
+  font-weight: 600;
+}
+.project-actions a:hover {background: #25364e; border-color: var(--accent)}
+.project-actions a:first-child:hover {background: #d3e7ff}
+.project-actions a:active {opacity: .8}
+.project-actions a:focus-visible {outline: 2px solid var(--accent); outline-offset: 4px}
+
+@media (min-width: 901px) {
+  .projects-list li {grid-template-columns: 1fr 1fr; gap: 6vw}
+  .projects-list li:nth-child(even) img {order: 1}
+}
+
+#contact .section-intro {margin-bottom: clamp(36px, 6vh, 80px)}
+.contact-layout {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 6vw;
+  --signal: #a7ceff;
+}
+.contact-envelope {
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 0 28px #357cff40);
+}
+.contact-profiles {border-bottom: 1px solid #bfd9f535}
+.contact-profiles a {
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 2vw, 30px);
+  padding: clamp(16px, 2.5vh, 30px) 6px;
+  border-top: 1px solid #bfd9f535;
+  font-size: clamp(24px, 2.3vw, 34px);
+  font-weight: 500;
+  letter-spacing: -.035em;
+  line-height: 1.2;
+  scroll-margin-top: calc(var(--nav-bottom) + 16px);
+  transition: color 180ms;
+}
+.contact-profiles small {
+  display: block;
+  margin-top: 5px;
+  color: #acbcd3;
+  font-size: 15px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.contact-profiles svg:last-child {margin-left: auto; color: var(--signal)}
+.contact-profiles a:is(:hover, :focus-visible, :active) {color: var(--signal)}
+.contact-profiles a:focus-visible {outline: 2px solid var(--signal); outline-offset: 4px}
+@media (prefers-reduced-motion: no-preference) {
+  .contact-profiles svg:last-child {transition: transform 200ms ease-out}
+  .contact-profiles a:is(:hover, :focus-visible) svg:last-child {transform: translate(4px,-4px)}
+}
+@media (max-width: 760px) {
+  .contact-layout {grid-template-columns: 1fr; gap: 24px}
+  .contact-envelope {width: min(64vw, 270px); justify-self: center}
+  #contact .section-intro {margin-bottom: 24px}
+}
