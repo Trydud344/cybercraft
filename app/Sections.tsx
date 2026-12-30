@@ -1,4 +1,5 @@
 import Image from 'next/image'
+import { Footer } from './Footer'
 import { TeamCarousel } from './TeamCarousel'
 import { TextBackground } from './TextBackground'
 
@@ -42,6 +43,7 @@ export function Sections({locked}: {locked:boolean}) {
         </div>
       </article>
     ))}
+    <Footer />
   </div>
 }
 
