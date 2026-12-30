@@ -1,4 +1,4 @@
-import { useSun } from './useSun'
+import type { solarPosition } from './solar'
 import { useFBO } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
@@ -111,13 +111,12 @@ void main(){
 
 const vertical=new Vector3(0,1,0)
 
-export function useAtmosphere(){
+export function useAtmosphere(position:ReturnType<typeof solarPosition>){
   const gl = useThree(s=>s.gl)
   const direct = useFBO(256,96,{depthBuffer:false})
   const indirect = useFBO(32,32,{depthBuffer:false})
   const view = useFBO(256,128,{depthBuffer:false})
   const sun = useMemo(()=>new Vector3(),[])
-  const position=useSun()
   const target=useMemo(()=>new Vector3(),[])
   const passes = useMemo(()=>{
     function pass(source:string){
@@ -156,7 +155,7 @@ export function useAtmosphere(){
     const {east,up,north}=position
     target.set(-north,up,-east).applyAxisAngle(vertical,-az)
     if(passes.initialized && sun.equals(target)) return
-    if(!passes.initialized || sun.distanceToSquared(target)<1e-8) sun.copy(target)
+    if(!passes.initialized || sun.dot(target)<0 || sun.distanceToSquared(target)<1e-8) sun.copy(target)
     else sun.lerp(target,1-Math.exp(-10*dt)).normalize()
     const saved=gl.getRenderTarget()
     if(!passes.initialized){

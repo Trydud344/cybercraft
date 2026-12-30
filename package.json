@@ -21,6 +21,7 @@
     "@types/react": "^19.3.4",
     "@types/three": "^0.187.0",
     "gsap": "^3.15.1",
+    "n8ao": "^2.1.2",
     "next": "^16.5.3",
     "postprocessing": "^6.39.6",
     "react": "^19.3.1",

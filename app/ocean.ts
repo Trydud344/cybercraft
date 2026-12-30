@@ -1,5 +1,7 @@
 import { waves } from './waves'
 
+export const robotYaw = .54
+
 // The sunrise shifts with framing. Keep the moon and its light opposite it.
 const dawnOffset = 0.095
 const moonAltitude = 0.245
@@ -22,7 +24,8 @@ export const fragmentShader = /* glsl */ `
 varying vec3 ray;
 varying vec2 screen;
 uniform vec3 sun;
-uniform sampler2D atmosphere, sky, moon, reflection;
+uniform sampler2D atmosphere, sky, moon, reflection, robot;
+uniform float robotScale;
 uniform float time, aspect;
 uniform vec4 drops[12];
 uniform vec3 meteorStart, meteorEnd;
@@ -98,6 +101,12 @@ vec3 daylight(vec3 ray, float width){
     +disc*2.*(1.-smoothstep(width*.85,width,d))*smoothstep(-.015,.01,sun.y);
 }
 
+// Ground coordinates in model metres, folded across the two chassis axes.
+vec2 footprint(vec2 p){
+  float a = ${robotYaw};
+  return abs(mat2(cos(a),sin(a),-sin(a),cos(a))*p/robotScale);
+}
+
 void main(){
   vec3 dir=normalize(ray);
   float az=atan(dir.x,-dir.z);
@@ -118,7 +127,7 @@ void main(){
       // The 626px lunar disc is centered in a 730px square.
       vec3 surface=texture2D(moon,.5+offset*(313./730.)/radius).rgb;
       float mask=1.-smoothstep(radius-edge,radius+edge,d);
-      // Feed linear HDR light to bloom after scene occlusion and intro shading.
+      // Feed linear HDR light to bloom after scene occlusion.
       float terrain=dot(surface,vec3(.2126,.7152,.0722));
       lunarRadiance=vec3(.94,.97,1.)*4.5*pow(terrain,3.2)*mask;
       c*=1.-mask;
@@ -152,14 +161,34 @@ void main(){
     c+=night*silver*(1.65*glint+.16*haze+.55*glitter)*(.38+.62*fresnel);
     c*=.42+.58*night;
     c+=daylight(R,.027)*(.31+.69*fresnel);
-    vec2 shift=vec2(slope.x/aspect,tilt)*1.6;
-    vec4 bot=texture2D(reflection,screen+shift);
-    c*=1.-.7*exp(-dot(p,p)*.55);
-    c=mix(c,sRGBTransferOETF(bot).rgb*(.25+.42*fresnel),bot.a);
+    vec2 local=footprint(p);
+    // Each wheel is centered 168 mm longitudinally and 207 mm laterally.
+    float wheel=length((local-vec2(.168,.207))/vec2(.048,.026));
+    float chassis=length(max(local-vec2(.15,.125),0.));
+    float contact=.42*bell(chassis/.085)+.58*bell(wheel);
+    float spread=smoothstep(.005,.24,chassis);
+    vec2 shift=vec2(slope.x/aspect,tilt)*mix(.18,1.35,spread);
+    vec2 uv=screen+shift;
+    // The mip chain contains premultiplied linear radiance. Keep contact
+    // edges sharp and blur the image progressively along the reflected ray.
+    vec4 bot=textureLod(reflection,vec2(uv.x,1.-uv.y),spread*(1.9+min(length(slope)*18.,1.)));
+    vec3 reflected=sRGBTransferOETF(vec4(bot.rgb/max(bot.a,.001),1.)).rgb;
+    c=mix(c,reflected*(.32+.46*fresnel),bot.a);
+    c*=1.-contact;
+
+    // Distant water fades into the same air as the sky above the horizon.
+    float range=length(p-cameraPosition.xz);
+    float fog=1.-exp(-.009*max(range-7.,0.));
+    vec3 horizon=daylight(normalize(vec3(dir.x,.004,dir.z)),.001)+night*vec3(.017,.026,.057);
+    c=mix(c,horizon,.72*fog);
   }
+  // Low blue airglow keeps the horizon readable through the AgX toe.
+  c+=night*vec3(.014,.023,.043)*bell(h/.18);
   c*=1.-.52*smoothstep(.78,1.33,aspect)*(1.-smoothstep(.0,.62,screen.x));
   c+=(hash(gl_FragCoord.xy)-.5)*.005;
   gl_FragColor=sRGBTransferEOTF(vec4(max(c,0.),1.));
   gl_FragColor.rgb+=lunarRadiance;
+  vec4 body=texture2D(robot,screen);
+  gl_FragColor.rgb=body.rgb+gl_FragColor.rgb*(1.-body.a);
   #include <colorspace_fragment>
 }`

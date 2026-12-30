@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { localPlace, solarPosition } from './solar'
 
-export function useSun(){
+export function useSun(minutes:number | null){
   const [place,setPlace]=useState(localPlace)
   const [now,setNow]=useState(Date.now)
 
@@ -24,5 +24,10 @@ export function useSun(){
     }
   },[])
 
-  return solarPosition(now,place)
+  const date = new Date(now)
+  if (minutes !== null) date.setHours(Math.floor(minutes/60), minutes%60, 0, 0)
+  return {
+    position: solarPosition(date.getTime(),place),
+    localMinutes: date.getHours()*60+date.getMinutes()
+  }
 }

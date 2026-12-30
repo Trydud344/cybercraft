@@ -45,6 +45,7 @@ export function mountTextBackground(triangleField, canvas, sections) {
   }, { capture: true, signal });
 
   const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const hoverQuery = window.matchMedia('(width > 768px) and (hover: hover) and (pointer: fine)');
   const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
   const saveData = !!(connection && connection.saveData);
   const mobile = window.innerWidth < 700;
@@ -894,11 +895,18 @@ export function mountTextBackground(triangleField, canvas, sections) {
     const y = event.clientY - rect.top;
     targetPointerX = (x / width - 0.5) * 2;
     targetPointerY = (y / height - 0.5) * 2;
-    triangleField.style.setProperty('--cursor-x', `${x}px`);
-    triangleField.style.setProperty('--cursor-y', `${y}px`);
-    triangleField.style.setProperty('--cursor-glow', '1');
+    if (hoverQuery.matches && event.pointerType !== 'touch') {
+      triangleField.style.setProperty('--cursor-x', `${x}px`);
+      triangleField.style.setProperty('--cursor-y', `${y}px`);
+      triangleField.style.setProperty('--cursor-glow', '1');
+    } else {
+      triangleField.style.setProperty('--cursor-glow', '0');
+    }
   }, { passive: true, signal });
   sections.addEventListener('pointerleave', resetPointer, { signal });
+  hoverQuery.addEventListener('change', () => {
+    triangleField.style.setProperty('--cursor-glow', '0');
+  }, { signal });
   document.addEventListener('visibilitychange', syncAnimation, { signal });
   motionQuery.addEventListener('change', () => {
     shouldAnimate = !motionQuery.matches && !saveData;

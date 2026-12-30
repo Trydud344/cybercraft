@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 const track = (process.env.NEXT_PUBLIC_BASE_PATH || '') + '/cosmic-city.mp3'
 
@@ -18,9 +18,6 @@ function createPlayer() {
   let attempt = 0
 
   return {
-    unlock() {
-      void context.resume().catch(() => {})
-    },
     play(onPlaying: () => void, onBlocked: () => void) {
       window.clearTimeout(pauseTimer)
       const id = ++attempt
@@ -60,9 +57,7 @@ function createPlayer() {
   }
 }
 
-export type AmbienceHandle = {requestAudio: () => void}
-
-export function Ambience({active, ref}: {active: boolean, ref: Ref<AmbienceHandle>}) {
+export function Ambience({active}: {active: boolean}) {
   const player = useRef<ReturnType<typeof createPlayer> | null>(null)
   const muted = useRef(false)
   const [playing, setPlaying] = useState(false)
@@ -71,14 +66,6 @@ export function Ambience({active, ref}: {active: boolean, ref: Ref<AmbienceHandl
     player.current ??= createPlayer()
     player.current.play(() => setPlaying(true), () => setPlaying(false))
   }, [])
-
-  useImperativeHandle(ref, () => ({
-    requestAudio() {
-      if (muted.current) return
-      player.current ??= createPlayer()
-      player.current.unlock()
-    }
-  }), [])
 
   useEffect(() => {
     if (active && !muted.current) start()

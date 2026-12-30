@@ -1,12 +1,13 @@
 import { useSun } from './useSun'
-import { previewPhase } from './solar'
+import { previewPhase, type solarPosition } from './solar'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { Robot } from "./Robot"
-import { CameraRig, type StageProps } from "./CameraRig"
+import { Robot, robotSize } from "./Robot"
+import { CameraRig, framing } from './CameraRig'
 import { useFBO, useTexture } from '@react-three/drei'
-import { Bloom, EffectComposer } from '@react-three/postprocessing'
-import { ShaderMaterial, Plane, Raycaster, Vector2, Vector3, Vector4 } from 'three'
-import { Suspense, useRef, useMemo, useEffect, type RefObject } from 'react'
+import { Bloom, EffectComposer, ToneMapping } from '@react-three/postprocessing'
+import { ToneMappingMode } from 'postprocessing'
+import { LinearMipmapLinearFilter, ShaderMaterial, Plane, Raycaster, Vector2, Vector3, Vector4 } from 'three'
+import { Suspense, useState, useRef, useMemo, useEffect } from 'react'
 import { useAtmosphere } from './atmosphere'
 import { makeSky } from './stars'
 import { vertexShader, fragmentShader } from './ocean'
@@ -17,7 +18,6 @@ const water = new Plane(new Vector3(0,1,0),0)
 const meteorInterval = 10
 
 type ReadyProps = { onReady?: () => void }
-type WaterProps = { ripple: RefObject<((x:number, y:number)=>void) | null> }
 
 function FirstFrame({onReady}: Required<ReadyProps>) {
   const reported = useRef(false)
@@ -30,7 +30,9 @@ function FirstFrame({onReady}: Required<ReadyProps>) {
   return null
 }
 
-function Environment({onReady, ripple}: ReadyProps & WaterProps) {
+type SkyProps = ReadyProps & { position:ReturnType<typeof solarPosition> }
+
+function Environment({onReady,position}: SkyProps) {
   const {gl,camera,setFrameloop,invalidate} = useThree()
   // Keep the camera and assets mounted, but stop rendering once the slide
   // has carried the entire canvas outside the viewport.
@@ -42,8 +44,9 @@ function Environment({onReady, ripple}: ReadyProps & WaterProps) {
     observer.observe(gl.domElement)
     return ()=>observer.disconnect()
   },[gl,setFrameloop,invalidate])
-  const {sun, atmosphere} = useAtmosphere()
-  const reflection = useFBO(768,512)
+  const {sun, atmosphere} = useAtmosphere(position)
+  const reflection = useFBO(896,512,{generateMipmaps:true,minFilter:LinearMipmapLinearFilter})
+  const history = useFBO({depthBuffer:false})
   // NASA SVS, Moon Phase and Libration 2024, frame 0594 (https://svs.gsfc.nasa.gov/5187/)
   const moon = useTexture((process.env.NEXT_PUBLIC_BASE_PATH || '') + '/moon.jpg')
   const material = useRef<ShaderMaterial>(null!)
@@ -51,16 +54,18 @@ function Environment({onReady, ripple}: ReadyProps & WaterProps) {
   const nextMeteor = useRef(0)
   const uniforms = useMemo(()=>({
     sun:{value:sun}, atmosphere:{value:atmosphere},
+    robot:{value:history.texture}, robotScale:{value:1},
     reflection:{value:reflection.texture}, sky:{value:makeSky()}, moon:{value:moon}, time:{value:0},
     meteorStart:{value:new Vector3()}, meteorEnd:{value:new Vector3()},
     meteorProgress:{value:1},
     drops:{value:Array.from({length:12},()=>new Vector4(0,0,-10,0))},
     aspect:{value:1}
-  }),[moon,sun,atmosphere,reflection])
+  }),[moon,sun,atmosphere,reflection,history])
   useFrame(({size},dt)=>{
     const u = material.current.uniforms
     u.time.value += Math.min(dt,.1)
     u.aspect.value = size.width/size.height
+    u.robotScale.value = robotSize*framing(u.aspect.value)
     const now = u.time.value
     u.meteorProgress.value += Math.min(dt,.1) / duration.current
     if (!nextMeteor.current) nextMeteor.current = now + meteorInterval * (.22 + Math.random()*.4)
@@ -84,7 +89,7 @@ function Environment({onReady, ripple}: ReadyProps & WaterProps) {
     const hit = new Vector3()
     let last = -1, index = 0
     const canvas = gl.domElement
-    function drop(x:number, y:number, strength = clickStrength) {
+    function drop(x:number, y:number, strength:number) {
       const now = material.current.uniforms.time.value
       const bounds = canvas.getBoundingClientRect()
       ray.setFromCamera(new Vector2(2*(x-bounds.left)/bounds.width-1,1-2*(y-bounds.top)/bounds.height),camera)
@@ -96,19 +101,17 @@ function Environment({onReady, ripple}: ReadyProps & WaterProps) {
       if(e.type==='pointermove' && (e.buttons || material.current.uniforms.time.value-last<.085)) return
       drop(e.clientX,e.clientY,e.type === "pointermove" ? 1 : clickStrength)
     }
-    ripple.current = drop
     canvas.addEventListener('pointermove',disturb)
     canvas.addEventListener('pointerdown',disturb)
     return ()=>{
-      ripple.current = null
       canvas.removeEventListener('pointermove',disturb)
       canvas.removeEventListener('pointerdown',disturb)
       uniforms.sky.value.dispose()
     }
-  },[gl,camera,uniforms,ripple])
+  },[gl,camera,uniforms])
   return <>
   <Suspense fallback={null}>
-    <Robot sun={sun} reflection={reflection}/>
+    <Robot {...{sun,reflection,history,atmosphere}}/>
     {onReady && <FirstFrame onReady={onReady}/>}
   </Suspense>
   <mesh name="water" frustumCulled={false} renderOrder={-1}>
@@ -129,8 +132,8 @@ function supportsWebGL(){
 }
 const webgl=supportsWebGL()
 
-function ScenePreview({onReady}:ReadyProps){
-  const phase=previewPhase(useSun())%4
+function ScenePreview({onReady,position}:SkyProps){
+  const phase=previewPhase(position)%4
   const index=Math.floor(phase)
   const frames=[0,1,2,3]
   return <div className="scene-preview absolute inset-0 overflow-hidden"
@@ -143,14 +146,47 @@ function ScenePreview({onReady}:ReadyProps){
   </div>
 }
 
-export default function Stage({locked, introProgress, exploring, onReady, ripple}:StageProps & ReadyProps & WaterProps){
-  if(!webgl) return <ScenePreview onReady={onReady}/>
-  return <Canvas flat dpr={[1,1.6]} gl={{antialias:false,alpha:false}}
+function Scene({locked, onReady, position}:SkyProps & {locked:boolean}){
+  if(!webgl) return <ScenePreview onReady={onReady} position={position}/>
+  return <Canvas flat shadows="percentage" dpr={[1,1.6]} gl={{antialias:false,alpha:false,toneMappingExposure:1.18}}
     camera={{position:[0,.82,6],fov:48,near:.05,far:500}} fallback={<div/>}>
-    <CameraRig locked={locked} introProgress={introProgress} exploring={exploring}/>
-    <Environment ripple={ripple} onReady={onReady}/>
-    <EffectComposer multisampling={4}>
+    <CameraRig locked={locked}/>
+    <Environment onReady={onReady} position={position}/>
+    <EffectComposer multisampling={0} depthBuffer={false}>
       <Bloom intensity={.65} luminanceThreshold={.85} luminanceSmoothing={.18} radius={.64} mipmapBlur/>
+      <ToneMapping mode={ToneMappingMode.AGX}/>
     </EffectComposer>
   </Canvas>
+}
+
+type StageProps = ReadyProps & {locked:boolean, clockOpen:boolean, onCloseClock:()=>void}
+
+export default function Stage({locked,onReady,clockOpen,onCloseClock}:StageProps){
+  const [override,setOverride] = useState<number | null>(null)
+  const {position,localMinutes} = useSun(override)
+  const minutes = override ?? localMinutes
+  const time = [Math.floor(minutes/60),minutes%60].map(n=>String(n).padStart(2,'0')).join(':')
+
+  function close(){
+    setOverride(null)
+    onCloseClock()
+  }
+
+  return <>
+    <Scene locked={locked} onReady={onReady} position={position}/>
+    {clockOpen && <div className="scene-clock" role="group" aria-label="Scene lighting"
+      onKeyDown={event=>{ if(event.key==='Escape') close() }}>
+      <label htmlFor="scene-time">Time of day</label>
+      <output htmlFor="scene-time">{time}</output>
+      <button type="button" className="clock-live" aria-pressed={override===null}
+        onClick={()=>setOverride(null)}>Live</button>
+      <button type="button" aria-label="Close and restore live time" onClick={close}>
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+        </svg>
+      </button>
+      <input id="scene-time" type="range" min={0} max={1439} value={minutes}
+        aria-valuetext={time} onChange={event=>setOverride(event.currentTarget.valueAsNumber)}/>
+    </div>}
+  </>
 }

@@ -2,7 +2,6 @@
 body {background:radial-gradient(ellipse 32% 9% at 67% 65%, #ffe1b9, #182338 35%, transparent),#030610}
 
 html {scrollbar-width: none; overscroll-behavior-y: none}
-html:has(.snap-point) {scroll-snap-type: y mandatory}
 html:has(.scene-loader[data-ready="false"]), html:has(main[data-locked="true"]) {overflow: hidden}
 main[data-locked="true"] .robot-scene {touch-action: none}
 main[data-locked="true"] .robot-scene canvas {touch-action: none !important}
@@ -46,13 +45,9 @@ main[data-locked="true"] .robot-scene canvas {touch-action: none !important}
 }
 
 .robot-scene {position: relative; height: 100dvh; overflow: clip}
-.robot-scene[data-exploring="false"] {position: fixed; inset: 0}
-.snap-point {height: 48px; scroll-snap-align: start}
-.snap-point + .snap-point {height: 100dvh; scroll-snap-align: end}
 .scene-nav {
   position: absolute;
   bottom: max(4vh, env(safe-area-inset-bottom));
-  left: 5vw;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -64,8 +59,6 @@ main[data-locked="true"] .robot-scene canvas {touch-action: none !important}
   font-weight: 500;
   letter-spacing: .16em;
   text-transform: uppercase;
-}
-.robot-scene[data-exploring="true"] .scene-nav {
   left: 50%;
   transform: translateX(-50%);
   white-space: nowrap;
@@ -74,32 +67,6 @@ main[data-locked="true"] .robot-scene canvas {touch-action: none !important}
 /* OrbitControls writes inline touch-action on connect and dispose. */
 .robot-scene canvas {touch-action: pan-y !important}
 body {font-family: "Space Grotesk Variable", sans-serif}
-.hero-title {
-  position: absolute;
-  pointer-events: none;
-  left: 5vw;
-  top: 39%;
-  margin-left: -.06em;
-  transform: translateY(-50%);
-  color: #f3f6fd;
-  font: 400 min(7vw,15vh)/1 var(--font-opencode), monospace;
-  text-align: left;
-  text-shadow: 0 0 .45em #b8d7ff21;
-  opacity: clamp(0, 1 - var(--intro-progress, 0) * 2, 1);
-  transition: opacity .18s ease;
-}
-.hero-title[data-exploring="true"] {opacity: 0}
-@media (max-aspect-ratio: 7/5) {
-  .hero-title {top: 27%; font-size: min(14.5vw, 14vh)}
-}
-@media (max-width: 900px) and (max-aspect-ratio: 7/5) {
-  .hero-title {
-    top: 27%;
-    inset-inline: 0;
-    margin-left: 0;
-    text-align: center;
-  }
-}
 .sound-toggle {
   position: absolute;
   bottom: max(4vh, env(safe-area-inset-bottom));
@@ -121,27 +88,69 @@ body {font-family: "Space Grotesk Variable", sans-serif}
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: 70% center;
-  transform-origin: right center;
-  transform: scale(calc(1 + var(--intro-progress, 0) * var(--zoom, .65)));
-  transition: transform .45s cubic-bezier(.22,.61,.36,1), opacity .25s linear;
+  transition: opacity .25s linear;
 }
-@media (max-aspect-ratio: 7/5) {
+@media (max-aspect-ratio: 1/1) {
   .scene-preview {background: #090f1a}
   .scene-preview img {
-    height: 80%;
-    bottom: 0;
-    object-position: 80% center;
-    mask-image: linear-gradient(transparent, black 24%);
-    transform-origin: center;
+    height: 100vw;
+    top: 50%;
+    transform: translateY(-50%);
+    mask-image: linear-gradient(transparent, black 18% 82%, transparent);
   }
-  .scene-preview {--zoom: .1}
 }
 
-@media (max-aspect-ratio: 3/5) {
-  .scene-preview {--zoom: 0}
-  .scene-preview img {
-    height: min(80%, 158vw);
-    object-position: 81% center;
-  }
+.scene-clock {
+  position: absolute;
+  bottom: calc(max(4vh, env(safe-area-inset-bottom)) + 54px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: 1fr auto auto auto;
+  align-items: center;
+  width: min(340px, 92vw);
+  padding: 6px 10px 6px 20px;
+  color: #e4e6eb;
+  background: #0c0e13eb;
+  border: 1px solid #c5cbd22b;
+  border-radius: 22px;
+  backdrop-filter: blur(16px);
+  box-shadow: 0 6px 26px #0004;
+  font-size: 14px;
 }
+.scene-clock output {
+  font-variant-numeric: tabular-nums;
+  margin-right: 12px;
+  font-weight: 600;
+}
+.scene-clock button {
+  min-width: 40px;
+  min-height: 40px;
+  display: grid;
+  place-content: center;
+  cursor: pointer;
+}
+.scene-clock .clock-live {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  padding-inline: 8px;
+}
+.clock-live::before {
+  content: '';
+  border-radius: 50%;
+  width: 6px;
+  height: 6px;
+  background: #858b96;
+}
+.clock-live[aria-pressed="true"]::before {background: #7ee9bc}
+.scene-clock input {
+  grid-column: 1 / -1;
+  width: calc(100% - 10px);
+  height: 38px;
+  cursor: ew-resize;
+  accent-color: #b7d8ff;
+}
+.scene-clock :focus-visible {outline: 2px solid #b7d8ff; outline-offset: 1px}
+.explore-nav .nb-item {touch-action: manipulation; user-select: none}
