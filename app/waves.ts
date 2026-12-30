@@ -22,6 +22,7 @@
 
 export const waves = /* glsl */ `
 const float waveHeight = .034 * .27;
+uniform int waveCount;
 const float WAVE_SPEED = .32;
 
 // Accumulate height and analytical slope together, including the displacement
@@ -32,7 +33,7 @@ vec3 waveField(vec2 p, float footprint) {
   float height = 0., weight = 1., frequency = 3.4, speed = 2.;
   float phase = length(p)*.1;
   vec2 phaseGradient = .1*p/max(length(p),.001);
-  for(int i=0; i<17; i++){
+  for(int i=0; i<waveCount; i++){
     float angle = float(i)*1232.399963;
     vec2 d = vec2(sin(angle),cos(angle));
     float a = dot(d,p)*frequency + time*WAVE_SPEED*speed + phase;

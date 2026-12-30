@@ -1,3 +1,4 @@
+import type { Graphics } from './graphics'
 import { N8AOPass } from 'n8ao'
 import {
   ConstantAlphaFactor, CustomBlending, Matrix4, OneMinusConstantAlphaFactor,
@@ -8,15 +9,16 @@ import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 // Start centered for orbiting, then integrate symmetric subpixel pairs at rest.
 const offsets = [[0,0],[-3,1],[3,-1],[-1,-3],[1,3],[-2,4],[2,-4],[-4,-2],[4,2]]
 
-export function createRobotPass(scene:Scene, sample:WebGLRenderTarget, history:WebGLRenderTarget) {
+export function createRobotPass(scene:Scene, sample:WebGLRenderTarget, history:WebGLRenderTarget,
+  quality:Graphics, msaa:boolean) {
   const lens = new PerspectiveCamera()
   const ao = new N8AOPass(scene,lens,2,2)
   Object.assign(ao.configuration,{
-    halfRes:true, aoSamples:12, denoiseSamples:6, denoiseRadius:5,
+    halfRes:true, aoSamples:quality.ao, denoiseSamples:quality.ao < 9 ? 4 : 6, denoiseRadius:5,
     intensity:1.15, distanceFalloff:.65, gammaCorrection:false, depthMips:false
   })
   // Keep coverage AA while moving, when there is no usable history.
-  ao.beautyRenderTarget.samples = 2
+  ao.beautyRenderTarget.samples = msaa && quality.scale >= 80 ? 2 : 0
   const blend = new ShaderMaterial({
     uniforms:{frame:{value:sample.texture}},
     vertexShader:'varying vec2 coord; void main(){coord=uv; gl_Position=vec4(position.xy,0.,1.);}',
@@ -38,7 +40,7 @@ export function createRobotPass(scene:Scene, sample:WebGLRenderTarget, history:W
       const resized = ao.width!==width || ao.height!==height
       const lightingChanged = resized || scale!==lastScale || !lastSun.equals(sun)
       if (lightingChanged || !view.equals(previous)) count = 0
-      if (count === offsets.length) return
+      if (count === quality.temporal) return
 
       const target = gl.getRenderTarget()
       const alpha = gl.getClearAlpha(), clear = gl.autoClear

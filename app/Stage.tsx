@@ -4,11 +4,11 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Robot, robotSize } from "./Robot"
 import { CameraRig, framing } from './CameraRig'
 import { useFBO, useTexture } from '@react-three/drei'
-import { Bloom, EffectComposer, ToneMapping } from '@react-three/postprocessing'
-import { ToneMappingMode } from 'postprocessing'
+import { SceneOutput } from './SceneOutput'
 import { LinearMipmapLinearFilter, ShaderMaterial, Plane, Raycaster, Vector2, Vector3, Vector4 } from 'three'
 import { Suspense, useState, useRef, useMemo, useEffect } from 'react'
 import { useAtmosphere } from './atmosphere'
+import { createFrameMonitor, profiles, startingLevel } from './graphics'
 import { makeSky } from './stars'
 import { vertexShader, fragmentShader } from './ocean'
 
@@ -21,7 +21,7 @@ type ReadyProps = { onReady?: () => void }
 
 function FirstFrame({onReady}: Required<ReadyProps>) {
   const reported = useRef(false)
-  // Run after the bloom composer's render pass (priority 1).
+  // Run after the final output pass (priority 1).
   useFrame(()=>{
     if (reported.current) return
     reported.current = true
@@ -32,8 +32,30 @@ function FirstFrame({onReady}: Required<ReadyProps>) {
 
 type SkyProps = ReadyProps & { position:ReturnType<typeof solarPosition> }
 
-function Environment({onReady,position}: SkyProps) {
-  const {gl,camera,setFrameloop,invalidate} = useThree()
+type QualityProps = { level:number, onLevel?: (level:number)=>void }
+
+function FrameMonitor({level,onLevel}:Required<QualityProps>){
+  const monitor = useMemo(createFrameMonitor,[])
+  const {size,frameloop} = useThree()
+  useEffect(()=>{
+    monitor.reset()
+    document.addEventListener('visibilitychange',monitor.reset)
+    return ()=>document.removeEventListener('visibilitychange',monitor.reset)
+  },[monitor,size,frameloop,level])
+  useFrame((_,dt)=>{
+    if (frameloop !== 'always' || document.hidden) return
+    const next = monitor.sample(dt,level)
+    if (next !== level) onLevel(next)
+  })
+  return null
+}
+
+function Environment({onReady,position,level,onLevel,upscale}: SkyProps & QualityProps & {upscale:boolean}) {
+  const quality = profiles[level]
+  const {gl,camera,setFrameloop,invalidate,size,viewport} = useThree()
+  const ratio = viewport.dpr*(upscale ? quality.scale/100 : 1)
+  const width = Math.max(2,Math.floor(size.width*ratio))
+  const height = Math.max(2,Math.floor(size.height*ratio))
   // Keep the camera and assets mounted, but stop rendering once the slide
   // has carried the entire canvas outside the viewport.
   useEffect(()=>{
@@ -45,8 +67,9 @@ function Environment({onReady,position}: SkyProps) {
     return ()=>observer.disconnect()
   },[gl,setFrameloop,invalidate])
   const {sun, atmosphere} = useAtmosphere(position)
-  const reflection = useFBO(896,512,{generateMipmaps:true,minFilter:LinearMipmapLinearFilter})
-  const history = useFBO({depthBuffer:false})
+  const reflection = useFBO(quality.reflection,quality.reflection*4/7,{generateMipmaps:true,minFilter:LinearMipmapLinearFilter})
+  const history = useFBO(width,height,{depthBuffer:false})
+  const sample = useFBO(width,height,{depthBuffer:false})
   // NASA SVS, Moon Phase and Libration 2024, frame 0594 (https://svs.gsfc.nasa.gov/5187/)
   const moon = useTexture((process.env.NEXT_PUBLIC_BASE_PATH || '') + '/moon.jpg')
   const material = useRef<ShaderMaterial>(null!)
@@ -54,7 +77,7 @@ function Environment({onReady,position}: SkyProps) {
   const nextMeteor = useRef(0)
   const uniforms = useMemo(()=>({
     sun:{value:sun}, atmosphere:{value:atmosphere},
-    robot:{value:history.texture}, robotScale:{value:1},
+    waveCount:{value:17}, robot:{value:history.texture}, robotScale:{value:1},
     reflection:{value:reflection.texture}, sky:{value:makeSky()}, moon:{value:moon}, time:{value:0},
     meteorStart:{value:new Vector3()}, meteorEnd:{value:new Vector3()},
     meteorProgress:{value:1},
@@ -63,6 +86,7 @@ function Environment({onReady,position}: SkyProps) {
   }),[moon,sun,atmosphere,reflection,history])
   useFrame(({size},dt)=>{
     const u = material.current.uniforms
+    u.waveCount.value = quality.waves
     u.time.value += Math.min(dt,.1)
     u.aspect.value = size.width/size.height
     u.robotScale.value = robotSize*framing(u.aspect.value)
@@ -111,26 +135,45 @@ function Environment({onReady,position}: SkyProps) {
   },[gl,camera,uniforms])
   return <>
   <Suspense fallback={null}>
-    <Robot {...{sun,reflection,history,atmosphere}}/>
+    <Robot {...{sun,reflection,history,sample,atmosphere,quality}} msaa={hardware.msaa}/>
+    {onLevel && <FrameMonitor level={level} onLevel={onLevel}/>}
     {onReady && <FirstFrame onReady={onReady}/>}
   </Suspense>
   <mesh name="water" frustumCulled={false} renderOrder={-1}>
     <planeGeometry args={[2,2]} />
     <shaderMaterial ref={material} {...{uniforms,vertexShader,fragmentShader}} depthWrite={false}/>
   </mesh>
+  <SceneOutput width={width} height={height} levels={quality.bloom} upscale={upscale}/>
   </>
 }
 
 // Stage is client-only. Probe before mounting Canvas because Three throws
 // during renderer construction when the browser disables WebGL.
-function supportsWebGL(){
+function probeGraphics(){
   const context=document.createElement('canvas').getContext('webgl2',{antialias:false,alpha:false})
-  if(!context) return false
+  if(!context) return null
   const supported=!!context.getExtension('EXT_color_buffer_float')
+  const textureSize = context.getParameter(context.MAX_TEXTURE_SIZE)
+  const samples = context.getInternalformatParameter(context.RENDERBUFFER,context.RGBA16F,context.SAMPLES)
+  const msaa = samples?.some((n:number)=>n>=2) ?? false
   context.getExtension('WEBGL_lose_context')?.loseContext()
-  return supported
+  return supported ? {textureSize,msaa} : null
 }
-const webgl=supportsWebGL()
+const hardware=probeGraphics()
+
+function fullDpr(){
+  return Math.max(1,Math.min(1.6,window.devicePixelRatio || 1))
+}
+
+function initialQuality(){
+  if(!hardware) return 0
+  return startingLevel({
+    cores:navigator.hardwareConcurrency,
+    memory:(navigator as Navigator & {deviceMemory?:number}).deviceMemory,
+    textureSize:hardware.textureSize,
+    pixels:window.innerWidth*window.innerHeight*fullDpr()**2
+  })
+}
 
 function ScenePreview({onReady,position}:SkyProps){
   const phase=previewPhase(position)%4
@@ -146,22 +189,30 @@ function ScenePreview({onReady,position}:SkyProps){
   </div>
 }
 
-function Scene({locked, onReady, position}:SkyProps & {locked:boolean}){
-  if(!webgl) return <ScenePreview onReady={onReady} position={position}/>
-  return <Canvas flat shadows="percentage" dpr={[1,1.6]} gl={{antialias:false,alpha:false,toneMappingExposure:1.18}}
+function Scene({locked,onReady,position,level,onLevel,upscale}:SkyProps & QualityProps & {locked:boolean,upscale:boolean}){
+  const [dpr,setDpr] = useState(fullDpr)
+  useEffect(()=>{
+    const update=()=>setDpr(fullDpr())
+    window.addEventListener('resize',update)
+    return ()=>window.removeEventListener('resize',update)
+  },[])
+  const quality = profiles[level]
+  if(!hardware) return <ScenePreview onReady={onReady} position={position}/>
+  return <Canvas flat shadows="percentage" dpr={upscale ? dpr : dpr*quality.scale/100} gl={{antialias:false,alpha:false,toneMappingExposure:1.18}}
     camera={{position:[0,.82,6],fov:48,near:.05,far:500}} fallback={<div/>}>
     <CameraRig locked={locked}/>
-    <Environment onReady={onReady} position={position}/>
-    <EffectComposer multisampling={0} depthBuffer={false}>
-      <Bloom intensity={.65} luminanceThreshold={.85} luminanceSmoothing={.18} radius={.64} mipmapBlur/>
-      <ToneMapping mode={ToneMappingMode.AGX}/>
-    </EffectComposer>
+    <Environment {...{onReady,position,level,onLevel,upscale}}/>
   </Canvas>
 }
 
 type StageProps = ReadyProps & {locked:boolean, clockOpen:boolean, onCloseClock:()=>void}
 
 export default function Stage({locked,onReady,clockOpen,onCloseClock}:StageProps){
+  const [autoLevel,setAutoLevel] = useState(initialQuality)
+  const [manualLevel,setManualLevel] = useState<number | null>(null)
+  const level = manualLevel ?? autoLevel
+  const [upscaling,setUpscaling] = useState(true)
+  const upscale = upscaling && profiles[level].scale < 100
   const [override,setOverride] = useState<number | null>(null)
   const {position,localMinutes} = useSun(override)
   const minutes = override ?? localMinutes
@@ -173,8 +224,9 @@ export default function Stage({locked,onReady,clockOpen,onCloseClock}:StageProps
   }
 
   return <>
-    <Scene locked={locked} onReady={onReady} position={position}/>
-    {clockOpen && <div className="scene-clock" role="group" aria-label="Scene lighting"
+    <Scene upscale={upscale} level={level} onLevel={manualLevel===null ? setAutoLevel : undefined}
+      locked={locked} onReady={onReady} position={position}/>
+    {clockOpen && <div className="scene-clock" role="group" aria-label="Scene settings"
       onKeyDown={event=>{ if(event.key==='Escape') close() }}>
       <label htmlFor="scene-time">Time of day</label>
       <output htmlFor="scene-time">{time}</output>
@@ -187,6 +239,25 @@ export default function Stage({locked,onReady,clockOpen,onCloseClock}:StageProps
       </button>
       <input id="scene-time" type="range" min={0} max={1439} value={minutes}
         aria-valuetext={time} onChange={event=>setOverride(event.currentTarget.valueAsNumber)}/>
+      {hardware && <div className="scene-graphics">
+        <label htmlFor="scene-quality">Graphics</label>
+        <label htmlFor="scene-upscaling">Upscaling</label>
+        <select id="scene-quality" value={manualLevel ?? 'auto'}
+          onChange={event=>{
+            const value=event.currentTarget.value
+            setManualLevel(value==='auto' ? null : Number(value))
+          }}>
+          <option value="auto">Auto · {profiles[autoLevel].scale}%</option>
+          {profiles.map(({scale},index)=>
+            <option key={scale} value={index}>{scale}%</option>
+          )}
+        </select>
+        <select id="scene-upscaling" value={upscaling ? 'auto' : 'off'}
+          onChange={event=>setUpscaling(event.currentTarget.value==='auto')}>
+          <option value="auto">Auto · Cubic</option>
+          <option value="off">Off · Linear</option>
+        </select>
+      </div>}
     </div>}
   </>
 }

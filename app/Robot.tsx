@@ -1,24 +1,28 @@
 import { moonPosition, robotYaw } from './ocean'
 import { framing } from './CameraRig'
-import { useEnvironment, useFBO, useGLTF } from '@react-three/drei'
+import { useEnvironment, useGLTF } from '@react-three/drei'
 import { createPortal, useFrame, useThree } from '@react-three/fiber'
 import {
   Box3, DirectionalLight, HemisphereLight, MathUtils, Mesh, MeshStandardMaterial,
   PerspectiveCamera, Scene, Texture, Vector3, WebGLRenderTarget
 } from 'three'
 import { useLayoutEffect, useMemo, useRef } from 'react'
+import type { Graphics } from './graphics'
 import { createRobotPass } from './robotPass'
 
 export const robotSize = 5.75
 
 type RobotProps = {
+  quality: Graphics
+  msaa: boolean
   reflection: WebGLRenderTarget
   history: WebGLRenderTarget
+  sample: WebGLRenderTarget
   sun: Vector3
   atmosphere: Texture
 }
 
-export function Robot({reflection,history,sun,atmosphere}: RobotProps) {
+export function Robot({reflection,history,sample,sun,atmosphere,quality,msaa}: RobotProps) {
   const base = process.env.NEXT_PUBLIC_BASE_PATH || ''
   const {scene: model, materials} = useGLTF(base + '/robot-38550.glb', false, true)
   const studio = useEnvironment({files:base + '/robot-studio.hdr'})
@@ -90,8 +94,7 @@ export function Robot({reflection,history,sun,atmosphere}: RobotProps) {
   const fill = useRef<HemisphereLight>(null!)
   const mirror = useMemo(()=>new PerspectiveCamera(),[])
   const moon = useMemo(()=>new Vector3(...moonPosition(aspect)).normalize(),[aspect])
-  const sample = useFBO({depthBuffer:false})
-  const pass = useMemo(()=>createRobotPass(scene,sample,history),[scene,sample,history])
+  const pass = useMemo(()=>createRobotPass(scene,sample,history,quality,msaa),[scene,sample,history,quality,msaa])
   const canvas = useThree(s=>s.gl.domElement)
   useLayoutEffect(()=>{
     pass.reset()
@@ -135,7 +138,7 @@ export function Robot({reflection,history,sun,atmosphere}: RobotProps) {
   })
 
   return createPortal(<>
-    <directionalLight ref={key} castShadow shadow-mapSize={[1024,1024]}
+    <directionalLight key={quality.shadow} ref={key} castShadow shadow-mapSize={[quality.shadow,quality.shadow]}
       shadow-bias={-.0002} shadow-normalBias={.004*factor}
       shadow-radius={2.5} shadow-autoUpdate={false}>
       <orthographicCamera attach="shadow-camera"

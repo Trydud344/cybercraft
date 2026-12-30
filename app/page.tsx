@@ -109,7 +109,7 @@ export default function Home() {
       <Stage locked={locked} clockOpen={clockOpen} onCloseClock={()=>setClockOpen(false)}
         onReady={sceneReady ? undefined : () => setSceneReady(true)}/>
       <Ambience active={ready && active==='#robot'}/>
-      {!mobile && (
+      {!mobile && !clockOpen && (
         <button className="scene-nav" onClick={() => navigate({href:'#team'})}>
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
             <path d="M8 1v13m-5-5 5 5 5-5"/>
