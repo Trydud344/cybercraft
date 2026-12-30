@@ -1,4 +1,4 @@
-:HL["/cybercraft/_next/static/chunks/22xuwa_wc794o.css","style"]
+:HL["/cybercraft/_next/static/chunks/031goqefz5yep.css","style"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"/_not-found","h":96,"c":"$Q2"}]]
-0:{"b":"YtZjHrPjvMrHmv8GdO53J","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"yOMB16HQPkFXK31h5CxZW","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
