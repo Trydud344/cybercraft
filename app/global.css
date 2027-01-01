@@ -44,7 +44,23 @@ main[data-locked="true"] .robot-scene canvas {touch-action: none !important}
   .scene-loader, .loader-orbit {transition-duration: 150ms}
 }
 
+main {--section-background: #02040a}
 .robot-scene {position: relative; height: 100dvh; overflow: clip}
+.robot-scene::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: auto 0 0;
+  height: clamp(110px, 23dvh, 240px);
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--section-background) 35%, transparent) 45%, var(--section-background));
+  transition: opacity 400ms ease;
+}
+.robot-scene:has(.play-hud)::after {opacity: 0}
+.robot-scene :is(.scene-nav, .sound-toggle, .scene-clock) {z-index: 2}
+@media (prefers-reduced-motion: reduce) {
+  .robot-scene::after {transition: none}
+}
 .scene-nav {
   position: absolute;
   bottom: max(4vh, env(safe-area-inset-bottom));

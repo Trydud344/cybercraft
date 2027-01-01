@@ -2,7 +2,7 @@
   position: relative;
   isolation: isolate;
   color: #eef2fa;
-  background: #02040a;
+  background: var(--section-background, #02040a);
 }
 .sections article {
   min-height: 100dvh;
