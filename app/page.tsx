@@ -28,6 +28,7 @@ export default function Home() {
   const [clockOpen, setClockOpen] = useState(false)
   const robotTaps = useRef<number[]>([])
   const [active, setActive] = useState('#robot')
+  const sceneElement = useRef<HTMLDivElement>(null)
   useLayoutEffect(()=>{
     const media = matchMedia(mobileQuery)
     function updateLayout(){
@@ -82,7 +83,12 @@ export default function Home() {
     const observer = new ResizeObserver(syncNav)
     sections.forEach(section=>observer.observe(section))
     let awayFromTop = window.scrollY > 1
+    function syncSceneFade() {
+      const progress = Math.min(1, Math.max(0, window.scrollY / 36))
+      sceneElement.current?.style.setProperty('--scene-fade', String(progress * progress * (3 - 2 * progress)))
+    }
     function onScroll(){
+      syncSceneFade()
       syncNav()
       // Ignore zero-offset events while a navbar jump is just starting.
       if (window.scrollY > 1) awayFromTop = true
@@ -91,7 +97,8 @@ export default function Home() {
         setPagesOpen(false)
       }
     }
-    window.addEventListener('scroll',onScroll)
+    syncSceneFade()
+    window.addEventListener('scroll',onScroll, {passive:true})
     window.addEventListener('resize',syncNav)
     return ()=>{
       observer.disconnect()
@@ -105,7 +112,7 @@ export default function Home() {
       <span className="loader-orbit" />
     </div>
     <h1 className="sr-only">Cybercraft</h1>
-    <div id="robot" className="robot-scene touch-manipulation" inert={!ready || (mobile && pagesOpen)}>
+    <div ref={sceneElement} id="robot" className="robot-scene touch-manipulation" inert={!ready || (mobile && pagesOpen)}>
       <Stage locked={locked} clockOpen={clockOpen} onCloseClock={()=>setClockOpen(false)}
         onReady={sceneReady ? undefined : () => setSceneReady(true)}/>
       <Ambience active={ready && active==='#robot'}/>

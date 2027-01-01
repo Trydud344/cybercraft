@@ -4,12 +4,23 @@
   color: #eef2fa;
   background: var(--section-background, #02040a);
 }
+/* Let the text background emerge from the same solid color as the end of the scene. */
+.sections::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: clamp(100px, 16dvh, 180px);
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(to bottom, var(--section-background, #02040a), transparent);
+}
 .sections article {
   min-height: 100dvh;
   position: relative;
   z-index: 1;
   border-top: 1px solid #bfd9f535;
 }
+.sections article:first-of-type {border-top: 0}
 .section-inner {
   display: grid;
   grid-template-columns: 1fr min(86%, 1100px) 1fr;
