@@ -83,9 +83,14 @@ export default function Home() {
     const observer = new ResizeObserver(syncNav)
     sections.forEach(section=>observer.observe(section))
     let awayFromTop = window.scrollY > 1
+    let lastFade = -1
     function syncSceneFade() {
-      const progress = Math.min(1, Math.max(0, window.scrollY / 36))
-      sceneElement.current?.style.setProperty('--scene-fade', String(progress * progress * (3 - 2 * progress)))
+      const progress = Math.min(1, Math.max(0, window.scrollY / 100))
+      const fade = progress * progress * (3 - 2 * progress)
+      if (fade !== lastFade) {
+        lastFade = fade
+        sceneElement.current?.style.setProperty('--scene-fade', String(fade))
+      }
     }
     function onScroll(){
       syncSceneFade()

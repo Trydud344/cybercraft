@@ -55,8 +55,13 @@ main {--section-background: #02040a}
   pointer-events: none;
   background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--section-background) 35%, transparent) 45%, var(--section-background));
   opacity: var(--scene-fade, 0);
+  transition: opacity 220ms ease-out;
+  will-change: opacity;
 }
 .robot-scene:has(.play-hud)::after {opacity: 0}
+@media (prefers-reduced-motion: reduce) {
+  .robot-scene::after {transition: none}
+}
 .robot-scene :is(.scene-nav, .sound-toggle, .scene-clock) {z-index: 2}
 .scene-nav {
   position: absolute;
