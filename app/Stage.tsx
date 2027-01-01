@@ -1,11 +1,12 @@
+import type {ReactNode} from 'react'
 import { useSun } from './useSun'
 import { previewPhase, type solarPosition } from './solar'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { Robot, robotSize } from "./Robot"
-import { CameraRig, framing } from './CameraRig'
+
+import { CameraRig } from './CameraRig'
 import { useFBO, useTexture } from '@react-three/drei'
 import { SceneOutput } from './SceneOutput'
-import { LinearMipmapLinearFilter, ShaderMaterial, Plane, Raycaster, Vector2, Vector3, Vector4 } from 'three'
+import { LinearMipmapLinearFilter, ShaderMaterial, Plane, PerspectiveCamera, Raycaster, Vector2, Vector3, Vector4 } from 'three'
 import { Suspense, useState, useRef, useMemo, useEffect } from 'react'
 import { useAtmosphere } from './atmosphere'
 import { createFrameMonitor, profiles, startingLevel } from './graphics'
@@ -30,7 +31,7 @@ function FirstFrame({onReady}: Required<ReadyProps>) {
   return null
 }
 
-type SkyProps = ReadyProps & { position:ReturnType<typeof solarPosition> }
+type SkyProps = ReadyProps & {game?:ReactNode, playing?:boolean, position:ReturnType<typeof solarPosition> }
 
 type QualityProps = { level:number, onLevel?: (level:number)=>void }
 
@@ -50,10 +51,10 @@ function FrameMonitor({level,onLevel}:Required<QualityProps>){
   return null
 }
 
-function Environment({onReady,position,level,onLevel,upscale}: SkyProps & QualityProps & {upscale:boolean}) {
+function Environment({game,onReady,position,level,onLevel,upscale}: SkyProps & QualityProps & {upscale:boolean}) {
   const quality = profiles[level]
   const {gl,camera,setFrameloop,invalidate,size,viewport} = useThree()
-  const ratio = viewport.dpr*(upscale ? quality.scale/100 : 1)
+  const ratio = viewport.dpr*(upscale ? (game ? Math.max(.72,quality.scale/100) : quality.scale/100) : 1)
   const width = Math.max(2,Math.floor(size.width*ratio))
   const height = Math.max(2,Math.floor(size.height*ratio))
   // Keep the camera and assets mounted, but stop rendering once the slide
@@ -68,28 +69,27 @@ function Environment({onReady,position,level,onLevel,upscale}: SkyProps & Qualit
   },[gl,setFrameloop,invalidate])
   const {sun, atmosphere} = useAtmosphere(position)
   const reflection = useFBO(quality.reflection,quality.reflection*4/7,{generateMipmaps:true,minFilter:LinearMipmapLinearFilter})
-  const history = useFBO(width,height,{depthBuffer:false})
-  const sample = useFBO(width,height,{depthBuffer:false})
   // NASA SVS, Moon Phase and Libration 2024, frame 0594 (https://svs.gsfc.nasa.gov/5187/)
   const moon = useTexture((process.env.NEXT_PUBLIC_BASE_PATH || '') + '/moon.jpg')
   const material = useRef<ShaderMaterial>(null!)
+  const mirrorCamera = useMemo(()=>new PerspectiveCamera(),[])
+  const reflectionTime = useRef(0)
   const duration = useRef(1)
   const nextMeteor = useRef(0)
   const uniforms = useMemo(()=>({
     sun:{value:sun}, atmosphere:{value:atmosphere},
-    waveCount:{value:17}, robot:{value:history.texture}, robotScale:{value:1},
+    playing:{value:true},waveCount:{value:17}, robot:{value:reflection.texture}, robotScale:{value:1},
     reflection:{value:reflection.texture}, sky:{value:makeSky()}, moon:{value:moon}, time:{value:0},
     meteorStart:{value:new Vector3()}, meteorEnd:{value:new Vector3()},
     meteorProgress:{value:1},
     drops:{value:Array.from({length:12},()=>new Vector4(0,0,-10,0))},
     aspect:{value:1}
-  }),[moon,sun,atmosphere,reflection,history])
+  }),[moon,sun,atmosphere,reflection])
   useFrame(({size},dt)=>{
     const u = material.current.uniforms
     u.waveCount.value = quality.waves
     u.time.value += Math.min(dt,.1)
     u.aspect.value = size.width/size.height
-    u.robotScale.value = robotSize*framing(u.aspect.value)
     const now = u.time.value
     u.meteorProgress.value += Math.min(dt,.1) / duration.current
     if (!nextMeteor.current) nextMeteor.current = now + meteorInterval * (.22 + Math.random()*.4)
@@ -108,6 +108,35 @@ function Environment({onReady,position,level,onLevel,upscale}: SkyProps & Qualit
     u.meteorProgress.value = 0
     duration.current = .72 + Math.random()*.38
   })
+  // Render the live arena from below the water plane. Update at 30 Hz
+  // and reuse the shadow maps from the main camera's previous frame.
+  useFrame(({scene,camera,gl},dt)=>{
+    if(!game || !(camera instanceof PerspectiveCamera))return
+    reflectionTime.current+=dt
+    if(reflectionTime.current<1/(quality.scale>=80?30:15))return
+    reflectionTime.current=0
+    const surface=scene.getObjectByName('water')
+    if(!surface)return
+    const target=gl.getRenderTarget(), alpha=gl.getClearAlpha(), auto=gl.shadowMap.autoUpdate
+    mirrorCamera.copy(camera,false)
+    mirrorCamera.position.y*=-1
+    mirrorCamera.quaternion.x*=-1
+    mirrorCamera.quaternion.z*=-1
+    mirrorCamera.updateMatrixWorld()
+    try {
+      surface.visible=false
+      gl.shadowMap.autoUpdate=false
+      gl.setClearAlpha(0)
+      gl.setRenderTarget(reflection)
+      gl.clear()
+      gl.render(scene,mirrorCamera)
+    } finally {
+      surface.visible=true
+      gl.shadowMap.autoUpdate=auto
+      gl.setClearAlpha(alpha)
+      gl.setRenderTarget(target)
+    }
+  },.5)
   useEffect(()=>{
     const ray = new Raycaster()
     const hit = new Vector3()
@@ -122,6 +151,7 @@ function Environment({onReady,position,level,onLevel,upscale}: SkyProps & Qualit
       last = now
     }
     function disturb(e:PointerEvent) {
+      if(canvas.closest(".robot-scene")?.querySelector(".play-hud"))return
       if(e.type==='pointermove' && (e.buttons || material.current.uniforms.time.value-last<.085)) return
       drop(e.clientX,e.clientY,e.type === "pointermove" ? 1 : clickStrength)
     }
@@ -135,15 +165,15 @@ function Environment({onReady,position,level,onLevel,upscale}: SkyProps & Qualit
   },[gl,camera,uniforms])
   return <>
   <Suspense fallback={null}>
-    <Robot {...{sun,reflection,history,sample,atmosphere,quality}} msaa={hardware.msaa}/>
+    {game}
     {onLevel && <FrameMonitor level={level} onLevel={onLevel}/>}
-    {onReady && <FirstFrame onReady={onReady}/>}
+    {game && onReady && <FirstFrame onReady={onReady}/>}
   </Suspense>
   <mesh name="water" frustumCulled={false} renderOrder={-1}>
     <planeGeometry args={[2,2]} />
     <shaderMaterial ref={material} {...{uniforms,vertexShader,fragmentShader}} depthWrite={false}/>
   </mesh>
-  <SceneOutput width={width} height={height} levels={quality.bloom} upscale={upscale}/>
+  <SceneOutput playing={true} aoSamples={quality.ao} msaa={hardware.msaa && quality.scale>=80} width={width} height={height} levels={quality.bloom} upscale={upscale}/>
   </>
 }
 
@@ -189,7 +219,7 @@ function ScenePreview({onReady,position}:SkyProps){
   </div>
 }
 
-function Scene({locked,onReady,position,level,onLevel,upscale}:SkyProps & QualityProps & {locked:boolean,upscale:boolean}){
+function Scene({game,playing,locked,onReady,position,level,onLevel,upscale,orbitTarget}:SkyProps & QualityProps & {locked:boolean,upscale:boolean,orbitTarget:Vector3}){
   const [dpr,setDpr] = useState(fullDpr)
   useEffect(()=>{
     const update=()=>setDpr(fullDpr())
@@ -200,8 +230,8 @@ function Scene({locked,onReady,position,level,onLevel,upscale}:SkyProps & Qualit
   if(!hardware) return <ScenePreview onReady={onReady} position={position}/>
   return <Canvas flat shadows="percentage" dpr={upscale ? dpr : dpr*quality.scale/100} gl={{antialias:false,alpha:false,toneMappingExposure:1.18}}
     camera={{position:[0,.82,6],fov:48,near:.05,far:500}} fallback={<div/>}>
-    <CameraRig locked={locked}/>
-    <Environment {...{onReady,position,level,onLevel,upscale}}/>
+    <CameraRig locked={locked} playing={!!playing} target={orbitTarget}/>
+    <Environment {...{game,onReady,position,level,onLevel,upscale}}/>
   </Canvas>
 }
 
@@ -218,14 +248,74 @@ export default function Stage({locked,onReady,clockOpen,onCloseClock}:StageProps
   const minutes = override ?? localMinutes
   const time = [Math.floor(minutes/60),minutes%60].map(n=>String(n).padStart(2,'0')).join(':')
 
+  const [Play,setPlay]=useState<Awaited<ReturnType<typeof import('./game/Play').prepare>>>(null)
+  // Low late-afternoon light keeps the arena readable during overnight sessions.
+  const scenePosition = position
+  const fieldLight = position.up < .36 ? {east:-.65,up:.36,north:.669} : position
+  const [playing,setPlaying]=useState(false)
+  const [orbitTarget,setOrbitTarget]=useState(()=>new Vector3(-.38,.295,1.31))
+  const [loading,setLoading]=useState(false)
+  const [failed,setFailed]=useState(false)
+  const [status,report]=useState('')
+  const command=useRef({exit:false,reset:false})
+  const [ammo,target,lock]=status.split('|')
+  function finish(target?:Vector3){
+    if(target)setOrbitTarget(target)
+    setPlaying(false)
+    setLoading(false)
+    report('')
+  }
+  function exit(){
+    command.current.exit=true
+    if(!playing)finish()
+  }
+  useEffect(()=>{
+    if(!playing&&!loading)return
+    function escape(e:KeyboardEvent){if(e.key==='Escape')exit()}
+    window.addEventListener('keydown',escape)
+    return ()=>window.removeEventListener('keydown',escape)
+  },[playing,loading])
+  useEffect(()=>{
+    if(!hardware)return
+    let cancelled=false
+    import('./game/Play').then(module=>module.prepare()).then(component=>{
+      if(!cancelled)setPlay(()=>component)
+    }).catch(error=>{if(!cancelled){setFailed(true);console.error(error)}})
+    return ()=>{cancelled=true}
+  },[])
+  async function start(){
+    window.scrollTo({top:0,behavior:'instant'})
+    setLoading(true)
+    setFailed(false)
+    command.current.exit=false
+    command.current.reset=false
+    try{
+      if(!Play){
+        const component=await (await import('./game/Play')).prepare()
+        setPlay(()=>component)
+      }
+      if(!command.current.exit)setPlaying(true)
+    }catch(error){setFailed(true);console.error(error)}
+    finally{setLoading(false)}
+  }
+
   function close(){
     setOverride(null)
     onCloseClock()
   }
 
   return <>
-    <Scene upscale={upscale} level={level} onLevel={manualLevel===null ? setAutoLevel : undefined}
-      locked={locked} onReady={onReady} position={position}/>
+    <Scene orbitTarget={orbitTarget} playing={playing} game={Play && <Play orbitTarget={orbitTarget} playing={playing} command={command.current} finish={finish} report={report} shadowSize={profiles[level].shadow*2} sunPosition={fieldLight}/>} upscale={upscale} level={level} onLevel={manualLevel===null ? setAutoLevel : undefined}
+      locked={locked} onReady={onReady} position={scenePosition}/>
+    {hardware && !clockOpen && (playing||loading ? <div className="play-hud">
+      <div className="play-strip">
+        {loading?'Loading field…':status?<><strong>{lock} · {target}</strong>
+          <span aria-label="Ball inventory">{Array.from({length:4},(_,i)=><i key={i} title={ammo.split(',')[i]} className={ammo.split(',')[i]}/>)}</span>
+          <button onClick={()=>{command.current.reset=true}}>Reset</button></>:null}
+        <button onClick={exit}>Exit ↗</button>
+      </div>
+      {status&&<div className="play-help">WASD  Drive　 Q / E  Turn　 Drag  Camera　 Scroll  Zoom　 Space  Shoot　 Esc  Exit</div>}
+    </div>:<button className="play-start" onClick={start}>▶　{failed?'Retry':'Play'}</button>)}
     {clockOpen && <div className="scene-clock" role="group" aria-label="Scene settings"
       onKeyDown={event=>{ if(event.key==='Escape') close() }}>
       <label htmlFor="scene-time">Time of day</label>

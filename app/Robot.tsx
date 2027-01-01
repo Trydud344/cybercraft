@@ -3,12 +3,13 @@ import { framing } from './CameraRig'
 import { useEnvironment, useGLTF } from '@react-three/drei'
 import { createPortal, useFrame, useThree } from '@react-three/fiber'
 import {
-  Box3, DirectionalLight, HemisphereLight, MathUtils, Mesh, MeshStandardMaterial,
+  Box3, DirectionalLight, HemisphereLight, MathUtils, MeshStandardMaterial,
   PerspectiveCamera, Scene, Texture, Vector3, WebGLRenderTarget
 } from 'three'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import type { Graphics } from './graphics'
 import { createRobotPass } from './robotPass'
+import { createRobotRig, robotAsset, showcasePose } from './robotRig'
 
 export const robotSize = 5.75
 
@@ -24,7 +25,10 @@ type RobotProps = {
 
 export function Robot({reflection,history,sample,sun,atmosphere,quality,msaa}: RobotProps) {
   const base = process.env.NEXT_PUBLIC_BASE_PATH || ''
-  const {scene: model, materials} = useGLTF(base + '/robot-38550.glb', false, true)
+  const {scene: source} = useGLTF(robotAsset, false, true)
+  const rig = useMemo(()=>createRobotRig(source),[source])
+  const {root: model, materials} = rig
+  const animated = useRef(false)
   const studio = useEnvironment({files:base + '/robot-studio.hdr'})
   const scene = useMemo(()=>new Scene(),[])
   const aspect = useThree(s => s.size.width/s.size.height)
@@ -73,7 +77,7 @@ export function Robot({reflection,history,sample,sun,atmosphere,quality,msaa}: R
           #include <opaque_fragment>
         `)
     }
-    const restore = Object.values(materials).map(material=>{
+    const restore = materials.map(material=>{
       const original = material.onBeforeCompile
       material.onBeforeCompile = finish
       material.needsUpdate = true
@@ -82,12 +86,10 @@ export function Robot({reflection,history,sample,sun,atmosphere,quality,msaa}: R
         material.needsUpdate = true
       }
     })
-    model.traverse(part=>{
-      if (part instanceof Mesh) part.castShadow = part.receiveShadow = true
-    })
     scene.environment = studio
     return ()=>restore.forEach(reset=>reset())
-  },[materials,model,scene,studio,sun,atmosphere])
+  },[materials,scene,studio,sun,atmosphere])
+  useLayoutEffect(()=>()=>rig.dispose(),[rig])
 
   const key = useRef<DirectionalLight>(null!)
   const softbox = useRef<DirectionalLight>(null!)
@@ -105,8 +107,12 @@ export function Robot({reflection,history,sample,sun,atmosphere,quality,msaa}: R
     }
   },[pass,canvas])
 
-  useFrame(({camera,gl})=>{
+  useFrame(({camera,gl,clock})=>{
     if (!(camera instanceof PerspectiveCamera)) return
+    const pose = showcasePose(clock.elapsedTime)
+    const moving = !!pose || animated.current
+    if (moving) rig.pose(pose ?? {})
+    animated.current = !!pose
     pass.render(gl,camera,sun,scale,lightingChanged=>{
       if (lightingChanged) {
         const light = key.current
@@ -126,6 +132,7 @@ export function Robot({reflection,history,sample,sun,atmosphere,quality,msaa}: R
         scene.environmentIntensity = .165+.135*day
       }
 
+      if (moving) key.current.shadow.needsUpdate = true
       // Reflect the camera across y=0, preserving the real light and shadow
       // directions. The ocean shader reverses the mirrored image vertically.
       mirror.copy(camera,false)
@@ -134,7 +141,7 @@ export function Robot({reflection,history,sample,sun,atmosphere,quality,msaa}: R
       mirror.quaternion.z *= -1
       gl.setRenderTarget(reflection)
       gl.render(scene,mirror)
-    })
+    },moving)
   })
 
   return createPortal(<>

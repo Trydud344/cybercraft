@@ -33,13 +33,13 @@ export function createRobotPass(scene:Scene, sample:WebGLRenderTarget, history:W
   return {
     reset(){ lastScale = 0 },
     render(gl:WebGLRenderer, camera:PerspectiveCamera, sun:Vector3, scale:number,
-      updateReflection:(lightingChanged:boolean)=>void) {
+      updateReflection:(lightingChanged:boolean)=>void, moving = false) {
       camera.updateMatrixWorld()
       view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
       const width = Math.floor(sample.width), height = Math.floor(sample.height)
       const resized = ao.width!==width || ao.height!==height
       const lightingChanged = resized || scale!==lastScale || !lastSun.equals(sun)
-      if (lightingChanged || !view.equals(previous)) count = 0
+      if (moving || lightingChanged || !view.equals(previous)) count = 0
       if (count === quality.temporal) return
 
       const target = gl.getRenderTarget()

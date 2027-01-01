@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useFBO } from '@react-three/drei'
-import { BlendFunction, BloomEffect, EffectPass, ToneMappingEffect, ToneMappingMode } from 'postprocessing'
-import { HalfFloatType, ShaderMaterial } from 'three'
+import { BlendFunction, BloomEffect, EffectPass, ToneMappingEffect, ToneMappingMode, FXAAEffect, VignetteEffect } from 'postprocessing'
+import { HalfFloatType, ShaderMaterial, PerspectiveCamera } from 'three'
+import { N8AOPass } from 'n8ao'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 
 // Approximate separable Catmull-Rom with five bilinear reads. Combine the two
@@ -37,13 +38,14 @@ void main(){
   #include <colorspace_fragment>
 }`
 
-type OutputProps = {width:number, height:number, levels:number, upscale:boolean}
+type OutputProps = {playing:boolean,aoSamples:number,msaa:boolean,width:number, height:number, levels:number, upscale:boolean}
 
-export function SceneOutput({width,height,levels,upscale}:OutputProps){
-  const {gl,camera} = useThree()
-  const input = useFBO(width,height,{depthBuffer:false})
+export function SceneOutput({playing,aoSamples,msaa,width,height,levels,upscale}:OutputProps){
+  const {gl,camera,scene} = useThree()
+  const input = useFBO(width,height,{depthBuffer:true})
   const mapped = useFBO(upscale ? width : 1,upscale ? height : 1,{depthBuffer:false})
   const effects = useRef<EffectPass>(null!)
+  const ambientOcclusion = useRef<N8AOPass | null>(null)
   const output = useRef<FullScreenQuad>(null!)
 
   // Keep the expensive scene, bloom and AgX passes at internal resolution.
@@ -53,16 +55,35 @@ export function SceneOutput({width,height,levels,upscale}:OutputProps){
       blendFunction:BlendFunction.ADD, levels, intensity:.65, luminanceThreshold:.85,
       luminanceSmoothing:.18, radius:.64, mipmapBlur:true
     })
-    const pass = new EffectPass(camera,bloom,new ToneMappingEffect({mode:ToneMappingMode.AGX}))
+    const pass = new EffectPass(camera,...(playing?[new FXAAEffect(),new VignetteEffect({offset:.34,darkness:.32})]:[bloom]),new ToneMappingEffect({mode:ToneMappingMode.AGX}))
     pass.initialize(gl,false,HalfFloatType)
     effects.current = pass
-    return ()=>pass.dispose()
-  },[gl,camera,levels])
+    return ()=>{pass.dispose();if(playing)bloom.dispose()}
+  },[gl,camera,levels,playing])
 
   useLayoutEffect(()=>{
+    if(!playing || !(camera instanceof PerspectiveCamera))return
+    const ao = new N8AOPass(scene,camera,2,2)
+    Object.assign(ao.configuration,{
+      halfRes:true, aoSamples, aoRadius:.13, denoiseSamples:6, denoiseRadius:5,
+      intensity:2.1, distanceFalloff:.8, gammaCorrection:false, depthMips:false
+    })
+    ao.beautyRenderTarget.samples=msaa?2:0
+    ambientOcclusion.current=ao
+    return ()=>{
+      ambientOcclusion.current=null
+      for(const resource of [ao.beautyRenderTarget, ao.writeTargetInternal, ao.readTargetInternal,
+        ao.accumulationRenderTarget, ao.depthDownsampleTarget, ao.depthDownsampleQuad,
+        ao.effectShaderQuad, ao.poissonBlurQuad, ao.accumulationQuad, ao.effectCompositerQuad, ao.bluenoise,
+        ao.transparencyRenderTargetDWFalse, ao.transparencyRenderTargetDWTrue]) resource?.dispose()
+    }
+  },[playing,scene,camera,aoSamples,msaa])
+
+  useLayoutEffect(()=>{
+    ambientOcclusion.current?.setSize(width,height)
     effects.current.setSize(width,height)
     effects.current.renderToScreen = !upscale
-  },[width,height,levels,upscale,camera,gl])
+  },[width,height,levels,upscale,camera,gl,playing,aoSamples,msaa])
 
   useLayoutEffect(()=>{
     if (!upscale) return
@@ -80,8 +101,11 @@ export function SceneOutput({width,height,levels,upscale}:OutputProps){
   },[mapped,upscale])
 
   useFrame(({scene},dt)=>{
-    gl.setRenderTarget(input)
-    gl.render(scene,camera)
+    if(ambientOcclusion.current) ambientOcclusion.current.render(gl,input)
+    else {
+      gl.setRenderTarget(input)
+      gl.render(scene,camera)
+    }
     effects.current.render(gl,input,mapped,dt)
     if (upscale) {
       gl.setRenderTarget(null)

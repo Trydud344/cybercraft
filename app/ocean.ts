@@ -26,6 +26,7 @@ varying vec2 screen;
 uniform vec3 sun;
 uniform sampler2D atmosphere, sky, moon, reflection, robot;
 uniform float robotScale;
+uniform bool playing;
 uniform float time, aspect;
 uniform vec4 drops[12];
 uniform vec3 meteorStart, meteorEnd;
@@ -171,10 +172,11 @@ void main(){
     vec2 uv=screen+shift;
     // The mip chain contains premultiplied linear radiance. Keep contact
     // edges sharp and blur the image progressively along the reflected ray.
-    vec4 bot=textureLod(reflection,vec2(uv.x,1.-uv.y),spread*(1.9+min(length(slope)*18.,1.)));
+    vec2 reflectionUV=playing?screen+vec2(slope.x/aspect,tilt)*.24:uv;
+    vec4 bot=textureLod(reflection,vec2(reflectionUV.x,1.-reflectionUV.y),playing?1.5:spread*(1.9+min(length(slope)*18.,1.)));
     vec3 reflected=sRGBTransferOETF(vec4(bot.rgb/max(bot.a,.001),1.)).rgb;
-    c=mix(c,reflected*(.32+.46*fresnel),bot.a);
-    c*=1.-contact;
+    c=mix(c,reflected*(.32+.46*fresnel),bot.a*(playing?.73:1.));
+    if(!playing)c*=1.-contact;
 
     // Distant water fades into the same air as the sky above the horizon.
     float range=length(p-cameraPosition.xz);
@@ -188,7 +190,7 @@ void main(){
   c+=(hash(gl_FragCoord.xy)-.5)*.005;
   gl_FragColor=sRGBTransferEOTF(vec4(max(c,0.),1.));
   gl_FragColor.rgb+=lunarRadiance;
-  vec4 body=texture2D(robot,screen);
+  vec4 body=playing?vec4(0.):texture2D(robot,screen);
   gl_FragColor.rgb=body.rgb+gl_FragColor.rgb*(1.-body.a);
   #include <colorspace_fragment>
 }`

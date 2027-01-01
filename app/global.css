@@ -178,3 +178,42 @@ body {font-family: "Space Grotesk Variable", sans-serif}
 }
 .scene-clock :focus-visible {outline: 2px solid #b7d8ff; outline-offset: 1px}
 .explore-nav .nb-item {touch-action: manipulation; user-select: none}
+
+.play-start,.play-strip,.play-help {
+  position:absolute;
+  z-index:5;
+  color:white;
+  background:#061225d9;
+  border:1px solid #ffffff42;
+  border-radius:32px;
+  padding:12px 22px;
+  font-size:14px;
+  font-weight:600;
+  backdrop-filter:blur(14px);
+}
+.play-start {left:4vw;bottom:4vh;cursor:pointer;letter-spacing:.08em}
+.play-start:hover,.play-strip button:hover {background:#fff;color:#0c192e}
+@media (max-width:768px),(pointer:coarse){.play-start{display:none}}
+html:has(.play-hud){overflow:hidden}
+main:has(.play-hud) :is(.explore-nav,.scene-nav,.sections){visibility:hidden}
+.play-strip,.play-strip span,.play-help{display:flex;align-items:center;gap:14px}
+.play-strip,.play-help{left:50%;transform:translateX(-50%);white-space:nowrap}
+.play-strip {
+  top:20px;
+  left:20px;
+  transform:none;
+  padding:8px 12px 8px 18px;
+  gap:10px;
+}
+.play-strip strong {font-size:13px}
+@media (max-width:1050px) {
+  .play-strip {display:grid;grid-template-columns:auto auto;border-radius:20px}
+  .play-strip button {padding:4px 10px}
+}
+.play-strip button{cursor:pointer;padding:6px 12px;border:1px solid #ffffff50;border-radius:20px}
+.play-strip span{gap:5px}
+.play-strip i{width:16px;height:16px;border:1px solid #ffffff66;border-radius:100%}
+.play-strip .Pollen{background:#ffcf14}
+.play-strip .Red{background:#fa263f}
+.play-strip .Blue{background:#145fff}
+.play-help{bottom:24px;font-size:13px;pointer-events:none}
