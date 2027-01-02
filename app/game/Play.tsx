@@ -1,5 +1,6 @@
 import { createPortal, useFrame, useThree } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
+import { createDemonstration, chassisMotion, period, showcasePose } from '../robotCycle'
 import { createRobotRig, robotAsset, type RobotJoint, type RobotPose } from '../robotRig'
 import { Fragment, useLayoutEffect, useMemo, useRef } from 'react'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -12,7 +13,9 @@ import {
   type Intersection,
   Mesh,
   Plane,
+  Vector2,
   Vector3,
+  RingGeometry,
   MathUtils,
   TextureLoader,
   SRGBColorSpace,
@@ -33,6 +36,8 @@ import {
   Raycaster,
 } from 'three'
 import R from '@dimforge/rapier3d-compat'
+import { cameraLead, homePosition, returnCamera, shortestTurn } from './homeRoute'
+import { flightPoint } from './cursorAim'
 import { Simulation, forward, step, radius } from './simulation'
 import { OutdoorLight } from './OutdoorLight'
 import type { solarPosition } from '../solar'
@@ -127,7 +132,7 @@ function rig(scene: Group, anchors: Record<string, Vector3>, field = false) {
     walls.push(wall)
     supports.attach(mesh)
   }
-  return { root, joints, walls, fixtures, wallHeights: walls.map(wall => wall.position.y) }
+  return { root, joints, walls, fixtures, flowers, wallHeights: walls.map(wall => wall.position.y) }
 }
 
 // Track actual mesh intersections along several sightlines to the robot.
@@ -207,6 +212,8 @@ export async function prepare() {
   }))
   return function Play({
     command,
+    cursorMode,
+    rate,
     playing,
     orbitTarget,
     report,
@@ -215,6 +222,8 @@ export async function prepare() {
     sunPosition,
   }: {
     command: { exit: boolean; reset: boolean }
+    cursorMode: boolean
+    rate: number
     playing: boolean
     orbitTarget: Vector3
     report: (v: string) => void
@@ -235,7 +244,37 @@ export async function prepare() {
         },
         true,
       )
-      const driver = createRobotRig(robot)
+      // Pick only arena solids. Exclude the driver, visual overlays,
+      // animated demo feeder and other objects added to the scene below.
+      const surfaces: Mesh[]=[]
+      arena.root.traverse(object=>{
+        if (!(object instanceof Mesh)) return
+        object.geometry.boundsTree ??= new MeshBVH(object.geometry,{indirect:true} as MeshBVHOptions & {indirect:boolean})
+        object.raycast=acceleratedRaycast
+        surfaces.push(object)
+      })
+      const picker=new Raycaster()
+      picker.firstHitOnly=true
+      const sight=new MeshBasicMaterial({color:'#baff66',depthTest:false,depthWrite:false,transparent:true,toneMapped:false})
+      const reticle=new Mesh(new RingGeometry(.78,1,40),sight)
+      const trail=new InstancedMesh(new SphereGeometry(1,8,6),sight,28)
+      reticle.renderOrder=trail.renderOrder=10
+      trail.frustumCulled=false
+      const driver = createRobotRig(robot, gl.capabilities.getMaxAnisotropy(), false)
+      const demo = createDemonstration(robot)
+      driver.root.add(demo.root)
+      const feeder = arena.flowers[3].clone()
+      arena.root.add(feeder)
+      // Two authored halves share the rigid body's rotation. Instance
+      // them so the perforations reveal rolling without extra draw calls per ball.
+      const shells = ['Ball_Pollen_1','Ball_Pollen_2'].map(name=>{
+        const mesh=robot.getObjectByName(name) as Mesh
+        const batch=new InstancedMesh(mesh.geometry,mesh.material,64)
+        batch.frustumCulled=false
+        batch.castShadow=batch.receiveShadow=true
+        arena.root.add(batch)
+        return batch
+      })
       const balls = new InstancedMesh(new SphereGeometry(1, 32, 24), ballFinish(), 64)
       const ballFade = new InstancedBufferAttribute(new Float32Array(64).fill(1), 1)
       balls.geometry.setAttribute('instanceFade', ballFade)
@@ -271,6 +310,11 @@ export async function prepare() {
       contact.renderOrder = 1
       return {
         arena,
+        surfaces,picker,reticle,trail,sight,
+        cursor:new Vector2(),
+        cursorInside:false,
+        hitPoint:new Vector3(),
+        surfacePoint:new Vector3(),
         fadeOccluders: createOcclusionFader([...arena.fixtures, ...arena.walls]),
         ballFade,
         ballOccluder: new Raycaster(),
@@ -280,6 +324,11 @@ export async function prepare() {
         ballHeight: new Vector3(0, .105, 0),
         ballDelta: new Vector3(),
         driver,
+        demo,
+        demoTime: 0,
+        feeder,
+        shells,
+
         balls,
         marker,
         contact,
@@ -301,8 +350,15 @@ export async function prepare() {
         wasPlaying: false,
         pose: {} as RobotPose,
         robotPosition: new Vector3(),
+        wheelPose: {Wheel_FL:0,Wheel_FR:0,Wheel_RL:0,Wheel_RR:0},
+        previousCenter: new Vector3(),
+        previousHeading: undefined as number | undefined,
+        exitCamera:camera.position.clone(),
+        exitOrientation:camera.quaternion.clone(),
+        homeOrbit:new Spherical(),
+        viewOrbit:new Spherical(),
       }
-    }, [camera, robot])
+    }, [camera, gl, robot])
     useLayoutEffect(() => {
       const planes = gl.clippingPlanes
       gl.clippingPlanes = [new Plane(new Vector3(0, 1, 0), 0)]
@@ -311,19 +367,20 @@ export async function prepare() {
       const clear = () => {
         if (mouse.pointer !== null && canvas.hasPointerCapture(mouse.pointer)) canvas.releasePointerCapture(mouse.pointer)
         mouse.pointer = null
+        state.cursorInside=false
         mouse.lastInput = -Infinity
         state.sim.keys.clear()
         state.sim.trigger = 0
       }
       function key(e: KeyboardEvent) {
-        if (!active.current) return
+        if (!active.current || command.exit) return
         if (!['KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyQ', 'KeyE', 'Space', 'KeyR'].includes(e.code)) return
         e.preventDefault()
         if (e.type === 'keyup') state.sim.keys.delete(e.code)
         else if (e.code === 'KeyR') {
           if (!e.repeat) command.reset = true
         } else {
-          if (e.code === 'Space' && !e.repeat) state.sim.trigger = 0.25
+          if (e.code === 'Space' && !e.repeat && state.sim.inventory.length) state.sim.trigger = 1.8
           state.sim.keys.add(e.code)
         }
       }
@@ -343,7 +400,11 @@ export async function prepare() {
         }
         mouse.lastInput = now
       }
+      function leaveCanvas() { state.cursorInside=false }
       function pointerMove(event: PointerEvent) {
+        const bounds=canvas.getBoundingClientRect()
+        state.cursor.set(2*(event.clientX-bounds.left)/bounds.width-1,1-2*(event.clientY-bounds.top)/bounds.height)
+        state.cursorInside=Math.abs(state.cursor.x)<=1 && Math.abs(state.cursor.y)<=1
         if (mouse.pointer !== event.pointerId || !active.current || command.exit) return
         const dx = event.clientX - mouse.x, dy = event.clientY - mouse.y
         mouse.x = event.clientX
@@ -370,6 +431,7 @@ export async function prepare() {
       canvas.addEventListener('wheel', wheel, { passive: false })
       canvas.addEventListener('pointerdown', pointerDown)
       canvas.addEventListener('pointermove', pointerMove)
+      canvas.addEventListener('pointerleave', leaveCanvas)
       canvas.addEventListener('pointerup', pointerEnd)
       canvas.addEventListener('pointercancel', pointerEnd)
       canvas.addEventListener('lostpointercapture', pointerEnd)
@@ -384,6 +446,7 @@ export async function prepare() {
         canvas.removeEventListener('wheel', wheel)
         canvas.removeEventListener('pointerdown', pointerDown)
         canvas.removeEventListener('pointermove', pointerMove)
+        canvas.removeEventListener('pointerleave', leaveCanvas)
         canvas.removeEventListener('pointerup', pointerEnd)
         canvas.removeEventListener('pointercancel', pointerEnd)
         canvas.removeEventListener('lostpointercapture', pointerEnd)
@@ -398,6 +461,11 @@ export async function prepare() {
               object.material.dispose()
           })
         state.driver.dispose()
+        state.trail.dispose()
+        state.reticle.geometry.dispose()
+        state.trail.geometry.dispose()
+        state.sight.dispose()
+        for (const shell of state.shells) shell.dispose()
         state.contact.dispose()
         state.contact.geometry.dispose()
         ;(state.contact.material as MeshBasicMaterial).dispose()
@@ -430,6 +498,8 @@ export async function prepare() {
       }
       const sim = state.sim
       if (playing && !state.wasPlaying) {
+        sim.preparePlay()
+        state.homeOrbit.setFromVector3(camera.position.clone().sub(orbitTarget))
         state.home.copy(camera.position)
         state.orientation.copy(camera.quaternion)
         state.originalFov = camera instanceof PerspectiveCamera ? camera.fov : 48
@@ -438,42 +508,127 @@ export async function prepare() {
         state.mouse.mix = 0
       }
       state.wasPlaying = playing
-      state.blend = MathUtils.clamp(state.blend + (dt * (playing && !command.exit ? 1 : -1)) / 1.65, 0, 1)
-      const blend = MathUtils.smoothstep(state.blend, 0, 1)
+      if (playing && command.exit && state.blend===1 && !sim.returning) {
+        state.exitCamera.copy(camera.position)
+        state.exitOrientation.copy(camera.quaternion)
+        sim.beginReturn()
+        state.demoTime=0
+      }
+      const trip=playing && command.exit ? sim.returning : undefined
+      if (trip) {
+        state.clock+=dt
+        while(state.clock>=step) {
+          sim.tick()
+          state.clock-=step
+        }
+        state.blend=1-trip.elapsed/trip.route.duration
+      } else {
+        // Cancelling during entry simply reverses the unfinished transition.
+        state.blend=MathUtils.clamp(state.blend+dt*(playing && !command.exit?1:-1)/1.65,0,1)
+      }
+      const blend = MathUtils.smootherstep(state.blend, 0, 1)
       const exiting = playing && command.exit && !blend
-      if (playing && blend === 1 && document.hasFocus() && !document.hidden) {
+      const height = 0.105
+      const aiming=cursorMode && playing && !command.exit && blend===1
+      if (sim.cursorMode!==aiming) sim.trigger=0
+      sim.cursorMode=aiming
+      sim.cursorPoint=undefined
+      if(aiming && state.cursorInside){
+        state.picker.setFromCamera(state.cursor,camera)
+        const hit=state.picker.intersectObjects(state.surfaces,false).find(({object,point})=>
+          object.visible && point.y>=height-.01 && object instanceof Mesh && object.material.opacity>.1)
+        if(hit){
+          state.surfacePoint.copy(hit.point)
+          sim.cursorPoint=state.hitPoint.copy(hit.point)
+          sim.cursorPoint.y=Math.max(radius(sim.inventory[0]?.kind ?? 'Pollen'),hit.point.y-height)
+        }
+      }
+      if (playing && !command.exit && blend === 1 && document.hasFocus() && !document.hidden) {
         state.clock += dt
         while (state.clock >= step) {
           sim.tick()
           state.clock -= step
         }
       }
-      const alpha = state.clock / step
+      const alpha = exiting ? 1 : state.clock / step
       const position = state.robotPosition.lerpVectors(sim.previousPosition, sim.position, alpha)
       const yaw = MathUtils.lerp(sim.previousYaw, sim.yaw, alpha)
-      const height = 0.105
       arena.root.position.y = height
       const wallRise = MathUtils.smoothstep(state.blend, .12, .95)
       arena.walls.forEach((wall, index) => {
         wall.position.y = arena.wallHeights[index] - .48 * (1 - wallRise)
         wall.visible = wallRise > 0
       })
-      driver.root.scale.setScalar(1)
-      driver.root.position.copy(position).setY(height)
-      driver.root.rotation.y = yaw
-      for (const joint of Object.keys(sim.mechanisms) as RobotJoint[]) {
-        state.pose[joint] = MathUtils.lerp(sim.previousMechanisms[joint] ?? 0, sim.mechanisms[joint], alpha)
+      const demo = state.demo
+      const show = !playing && !state.blend
+      const demoMix = 1-MathUtils.smoothstep(blend,0,.24)
+      demo.root.visible = demoMix>0
+      if (show && rate) state.demoTime = (state.demoTime + dt*rate) % period
+      const motion = chassisMotion(state.demoTime)
+      const t = state.demoTime
+      const lift = (a:number,b:number) => MathUtils.smoothstep(t,a,a+.42)-MathUtils.smoothstep(t,b,b+.42)
+      const raised = lift(7,10.83)+lift(18.9,23.33)
+      state.feeder.visible = demoMix>0 && raised>0
+      state.feeder.position.set(position.x+.427-.594,(raised*demoMix-1)*.6,position.z-1.728)
+      if (demo.root.visible) {
+        demo.update(t)
+        for(const ball of demo.root.children) ball.scale.multiplyScalar(demoMix)
       }
-      driver.pose(state.pose)
+      const playCenter=position.clone()
+      const heading = trip ? yaw : motion.yaw+shortestTurn(motion.yaw,yaw)*blend
+      if (!trip) {
+        position.x+=motion.advance*(1-blend)
+        position.z+=motion.side*(1-blend)
+      }
+      driver.root.position.copy(position).setY(height)
+      driver.root.rotation.y=heading
+      const pose=state.pose
+      for (const joint of Object.keys(sim.mechanisms) as RobotJoint[]) {
+        pose[joint] = MathUtils.lerp(sim.previousMechanisms[joint] ?? 0, sim.mechanisms[joint], alpha)
+      }
+      if(blend<1) {
+        const explore=showcasePose(t)
+        for(const joint of Object.keys(explore) as RobotJoint[]) {
+          const start=explore[joint], end=pose[joint]??0
+          // Keep the spinning shafts from rewinding hundreds of turns.
+          const spin=joint.startsWith('Flywheel') || joint==='IntakeRoller' || joint==='FeedRoller_Front'
+          pose[joint]=spin ? start+shortestTurn(start,end)*blend : MathUtils.lerp(start,end,blend)
+        }
+      }
+      // Integrate the displayed chassis movement across both modes, so
+      // the wheels keep their phase even when the underlying clock changes.
+      if(state.previousHeading!==undefined) {
+        const turn=shortestTurn(state.previousHeading,heading)
+        const travel=position.clone().sub(state.previousCenter)
+        const ahead=forward(state.previousHeading+turn*.5)
+        const distance=travel.dot(ahead), side=travel.dot(ahead.cross(new Vector3(0,1,0)))
+        const rotation=turn*.373
+        state.wheelPose.Wheel_FL+=(distance-side+rotation)/.0523
+        state.wheelPose.Wheel_FR+=(distance+side-rotation)/.0523
+        state.wheelPose.Wheel_RL+=(distance+side+rotation)/.0523
+        state.wheelPose.Wheel_RR+=(distance-side-rotation)/.0523
+      }
+      state.previousHeading=heading
+      state.previousCenter.copy(position)
+      driver.pose(Object.assign(pose,state.wheelPose))
       const f = forward(yaw)
       arena.joints.red.rotation.x = MathUtils.lerp(sim.targets[0].previousAngle, sim.targets[0].angle, alpha)
       arena.joints.blue.rotation.x = MathUtils.lerp(sim.targets[1].previousAngle, sim.targets[1].angle, alpha)
       balls.position.y = marker.position.y = arena.root.position.y
+      let shellCount=0
       balls.count = sim.balls.length
       sim.balls.forEach((b, i) => {
-        dummy.position.lerpVectors(b.previous, b.position, state.clock / step)
+        dummy.position.lerpVectors(b.previous,b.position,alpha)
+        if(b.held && blend<1) dummy.position.sub(playCenter).applyAxisAngle(new Vector3(0,1,0),heading-yaw).add(position)
         dummy.quaternion.slerpQuaternions(b.previousRotation, b.rotation, alpha)
-        dummy.scale.setScalar(radius(b.kind))
+        const useShell=b.flowerPollen && playing
+        if (useShell) {
+          dummy.scale.setScalar(b.held?1-demoMix:1)
+          dummy.updateMatrix()
+          for (const shell of state.shells) shell.setMatrixAt(shellCount,dummy.matrix)
+          shellCount++
+        }
+        dummy.scale.setScalar(useShell ? 0 : radius(b.kind)*(b.held?1-demoMix:1))
         dummy.updateMatrix()
         balls.setMatrixAt(i, dummy.matrix)
         if (!balls.instanceColor || !state.last)
@@ -482,6 +637,10 @@ export async function prepare() {
             new Color(b.kind === 'Pollen' ? '#ffcd0b' : b.kind === 'Blue' ? '#145fff' : '#fa263f'),
           )
       })
+      for (const shell of state.shells) {
+        shell.count=shellCount
+        shell.instanceMatrix.needsUpdate=true
+      }
       balls.instanceMatrix.needsUpdate = true
       const contact = state.contact
       contact.position.y = arena.root.position.y + 0.003
@@ -515,6 +674,15 @@ export async function prepare() {
         }
       }
       const lookTarget = position.clone().addScaledVector(f, 0.46).setY(0.76)
+      // Ease into a three-quarter view so the chassis doesn't hide the
+      // tines. The driver's manual orbit still takes priority below.
+      const pickupView = MathUtils.smoothstep(state.pose.FlowerRamp ?? 0, 0, MathUtils.degToRad(142))
+      if (pickupView>0) {
+        const side = f.clone().cross(new Vector3(0,1,0))
+        const intakeView = position.clone().addScaledVector(f,-.24).addScaledVector(side,.68).setY(.97)
+        follow.lerp(intakeView,pickupView)
+        lookTarget.lerp(position.clone().addScaledVector(f,.19).setY(.29),pickupView)
+      }
       if (!state.cameraReady) {
         state.follow.copy(follow)
         state.lookTarget.copy(lookTarget)
@@ -522,13 +690,25 @@ export async function prepare() {
       }
       state.follow.lerp(follow, 1 - Math.exp(-5 * dt))
       state.lookTarget.lerp(lookTarget, 1 - Math.exp(-7 * dt))
-      if (playing && camera instanceof PerspectiveCamera) {
+      if (trip) {
+        const destination=homePosition.clone().setY(height+.19)
+        const eye=state.home.clone().sub(orbitTarget).add(destination)
+        const progress=returnCamera(state.exitCamera,eye,trip.elapsed,trip.route.duration,camera.position)
+        const focus=exiting ? destination : position.clone().setY(height+.19)
+        camera.lookAt(focus)
+        camera.quaternion.slerp(state.exitOrientation,1-MathUtils.smootherstep(trip.elapsed,0,cameraLead))
+        if(camera instanceof PerspectiveCamera){
+          camera.fov=MathUtils.lerp(60,state.originalFov,progress)
+          camera.updateProjectionMatrix()
+        }
+        if(exiting) finish(destination)
+      } else if (playing && camera instanceof PerspectiveCamera) {
         camera.fov = MathUtils.lerp(state.originalFov, 60, blend)
         camera.updateProjectionMatrix()
       }
-      if (playing) {
+      if (playing && !trip) {
         const target = position.clone().setY(height + 0.19)
-        const home = state.home.clone().add(target.clone().sub(orbitTarget))
+
         const mouse = state.mouse
         const manual = !command.exit && performance.now() - mouse.lastInput < 4000
         mouse.mix = MathUtils.damp(mouse.mix, manual ? 1 : 0, manual ? 14 : 4, dt)
@@ -549,14 +729,46 @@ export async function prepare() {
           mouse.offset.setFromSpherical(mouse.chase).add(target)
           mouse.look.lerp(target, mouse.mix)
         }
-        camera.position.lerpVectors(home, mouse.offset, blend)
-        camera.lookAt(mouse.look)
-        camera.quaternion.slerp(state.orientation, 1 - blend)
+        if (blend===1) {
+          camera.position.copy(mouse.offset)
+          camera.lookAt(mouse.look)
+        } else {
+          // Orbit around the moving chassis instead of crossing through it.
+          const home=state.homeOrbit
+          const view=state.viewOrbit.setFromVector3(mouse.offset.sub(target))
+          view.theta=home.theta+shortestTurn(home.theta,view.theta)*blend
+          view.phi=MathUtils.lerp(home.phi,view.phi,blend)
+          view.radius=MathUtils.lerp(home.radius,view.radius,blend)
+          const center=orbitTarget.clone().lerp(target,blend)
+          camera.position.setFromSpherical(view).add(center)
+          camera.lookAt(center.clone().lerp(mouse.look,blend))
+        }
         if (exiting) {
           state.sim.keys.clear()
           state.sim.trigger = 0
-          finish(target)
+          finish(orbitTarget)
         }
+      }
+      const {reticle,trail,sight}=state
+      const plan=sim.plan
+      reticle.visible=aiming && !!sim.cursorPoint
+      trail.visible=aiming && !!plan && !!sim.cursorPoint
+      if(reticle.visible){
+        reticle.position.copy(state.surfacePoint)
+        reticle.quaternion.copy(camera.quaternion)
+        reticle.scale.setScalar(camera.position.distanceTo(reticle.position)*.014)
+        sight.color.set(!plan?'#ff6655':sim.ready?'#baff66':'#ffce65')
+      }
+      if(trail.visible){
+        dummy.quaternion.identity()
+        for(let i=0;i<trail.count;i++){
+          flightPoint(plan,(i+1)/(trail.count+1),step,dummy.position)
+          dummy.position.y+=height
+          dummy.scale.setScalar(.003*camera.position.distanceTo(dummy.position))
+          dummy.updateMatrix()
+          trail.setMatrixAt(i,dummy.matrix)
+        }
+        trail.instanceMatrix.needsUpdate=true
       }
       state.fadeOccluders(camera.position, driver.root.position, dt)
       const ray = state.ballOccluder.ray
@@ -573,14 +785,15 @@ export async function prepare() {
         state.ballFade.setX(i, MathUtils.damp(state.ballFade.getX(i), blocked ? .03 : 1, blocked ? 25 : 8, dt))
       })
       state.ballFade.needsUpdate = true
+      const aimStatus = !sim.cursorPoint?'Point at field':!plan?'Out of reach':sim.ready?'Ready':'Aiming'
       const status =
-        !playing || blend < 1
-          ? ''
+        !playing || blend < 1 || trip
+          ? (trip && !exiting ? 'returning' : '')
           : sim.inventory.map((b) => b.kind).join(',') +
             '|' +
-            (sim.target?.name || 'No target') +
+            (aiming?'Cursor':sim.target?.name || 'Straight ahead') +
             '|' +
-            (sim.ready ? 'Locked' : sim.inventory.length ? 'Tracking' : 'Empty')
+            (!sim.inventory.length?'Empty':aiming?aimStatus:sim.ready?(sim.target?'Locked':'Ready'):sim.target?'Tracking':'Preparing')
       if (status !== state.last) {
         state.last = status
         report(status)
@@ -590,8 +803,11 @@ export async function prepare() {
       <>
         <primitive object={arena.root} />
         <primitive object={driver.root} />
+        <directionalLight position={[3,4,4]} color="#e2efff" intensity={.82} />
         <primitive object={balls} />
         <primitive object={state.contact} />
+        <primitive object={state.trail} />
+        <primitive object={state.reticle} />
         <primitive object={marker}>
           <mesh rotation-z={Math.PI}>
             <coneGeometry args={[0.054, 0.078, 4]} />

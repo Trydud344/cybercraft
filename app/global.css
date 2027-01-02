@@ -229,9 +229,36 @@ main:has(.play-hud) :is(.explore-nav,.scene-nav,.sections){visibility:hidden}
   .play-strip button {padding:4px 10px}
 }
 .play-strip button{cursor:pointer;padding:6px 12px;border:1px solid #ffffff50;border-radius:20px}
+.play-strip button[aria-pressed=true]{color:#10200c;background:#baff66;border-color:#baff66}
+.robot-scene:has(.play-strip button[aria-pressed=true]) canvas{cursor:crosshair}
 .play-strip span{gap:5px}
 .play-strip i{width:16px;height:16px;border:1px solid #ffffff66;border-radius:100%}
 .play-strip .Pollen{background:#ffcf14}
 .play-strip .Red{background:#fa263f}
 .play-strip .Blue{background:#145fff}
 .play-help{bottom:24px;font-size:13px;pointer-events:none}
+
+.demo-controls {
+  position:absolute;
+  z-index:5;
+  bottom:4vh;
+  left:calc(4vw + 118px);
+  display:flex;
+  align-items:center;
+  border:1px solid #ffffff42;
+  border-radius:32px;
+  background:#061225d9;
+  color:white;
+  backdrop-filter:blur(14px);
+}
+.demo-controls button {
+  display:grid;
+  place-items:center;
+  min-width:44px;
+  height:45px;
+  cursor:pointer;
+  font:600 13px var(--font-sans,sans-serif);
+}
+.demo-controls button + button {padding:0 12px 0 4px}
+.demo-controls button:hover,.demo-controls [aria-pressed=true] {color:#baff66}
+@media (max-width:768px),(pointer:coarse){.demo-controls{left:4vw}}

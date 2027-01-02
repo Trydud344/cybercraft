@@ -26,8 +26,10 @@ type RobotProps = {
 export function Robot({reflection,history,sample,sun,atmosphere,quality,msaa}: RobotProps) {
   const base = process.env.NEXT_PUBLIC_BASE_PATH || ''
   const {scene: source} = useGLTF(robotAsset, false, true)
-  const rig = useMemo(()=>createRobotRig(source),[source])
+  const maxAnisotropy = useThree(s => s.gl.capabilities.getMaxAnisotropy())
+  const rig = useMemo(()=>createRobotRig(source,maxAnisotropy),[source,maxAnisotropy])
   const {root: model, materials} = rig
+  const aluminium = useMemo(()=>materials.filter(material=>material.name === 'Aluminium_OuterPanels'),[materials])
   const animated = useRef(false)
   const studio = useEnvironment({files:base + '/robot-studio.hdr'})
   const scene = useMemo(()=>new Scene(),[])
@@ -44,16 +46,18 @@ export function Robot({reflection,history,sample,sun,atmosphere,quality,msaa}: R
   useLayoutEffect(()=>{
     // Sample the same atmospheric scattering table as the horizon, along
     // the reflection vector. Keep the studio map for broad fill and detail.
-    const finish: MeshStandardMaterial['onBeforeCompile'] = shader => {
+    const finish = (brushed: boolean): MeshStandardMaterial['onBeforeCompile'] => shader => {
+      shader.uniforms.brushedAluminium = {value:brushed ? 1 : 0}
       shader.uniforms.skyView = {value:atmosphere}
       shader.uniforms.sunDirection = {value:sun}
       shader.fragmentShader = `
+        uniform float brushedAluminium;
         uniform sampler2D skyView;
         uniform vec3 sunDirection;
       ` + shader.fragmentShader
         .replace('#include <metalnessmap_fragment>', `
           #include <metalnessmap_fragment>
-          roughnessFactor += 0.085 * metalnessFactor;
+          roughnessFactor += 0.085 * metalnessFactor * (1.-brushedAluminium);
         `)
         .replace('#include <opaque_fragment>', `
           vec3 r = reflect(-normalize(vViewPosition), normal) * mat3(viewMatrix);
@@ -70,25 +74,35 @@ export function Robot({reflection,history,sample,sun,atmosphere,quality,msaa}: R
                          * mix(.12,.54,upper) * (1.-.6*material.roughness);
           // Keep specular peaks from feeding excessive bloom before AgX.
           float peak = max(max(outgoingLight.r, outgoingLight.g), outgoingLight.b);
-          if (peak > .55) {
-            float excess = peak - .55;
-            outgoingLight *= (.55 + .72 * excess / (.72 + excess)) / peak;
+          float highlightLimit = mix(.55,.85,brushedAluminium);
+          if (peak > highlightLimit) {
+            float excess = peak - highlightLimit;
+            outgoingLight *= (highlightLimit + .72 * excess / (.72 + excess)) / peak;
           }
           #include <opaque_fragment>
         `)
     }
     const restore = materials.map(material=>{
       const original = material.onBeforeCompile
-      material.onBeforeCompile = finish
+      const brushed = aluminium.includes(material)
+      const originalMap = material.envMap
+      const originalIntensity = material.envMapIntensity
+      material.onBeforeCompile = finish(brushed)
+      if (brushed) {
+        material.envMap = studio
+        material.envMapIntensity = .75
+      }
       material.needsUpdate = true
       return ()=>{
         material.onBeforeCompile = original
+        material.envMap = originalMap
+        material.envMapIntensity = originalIntensity
         material.needsUpdate = true
       }
     })
     scene.environment = studio
     return ()=>restore.forEach(reset=>reset())
-  },[materials,scene,studio,sun,atmosphere])
+  },[materials,scene,studio,sun,atmosphere,aluminium])
   useLayoutEffect(()=>()=>rig.dispose(),[rig])
 
   const key = useRef<DirectionalLight>(null!)
@@ -130,6 +144,7 @@ export function Robot({reflection,history,sample,sun,atmosphere,quality,msaa}: R
         softbox.current.color.setRGB(.48+.52*day,.66+.24*day,1-.28*day)
         softbox.current.intensity = .32+.36*day
         scene.environmentIntensity = .165+.135*day
+        for (const material of aluminium) material.envMapIntensity = .52+.38*day
       }
 
       if (moving) key.current.shadow.needsUpdate = true

@@ -253,6 +253,8 @@ export default function Stage({locked,onReady,clockOpen,onCloseClock}:StageProps
   const scenePosition = position
   const fieldLight = position.up < .36 ? {east:-.65,up:.36,north:.669} : position
   const [playing,setPlaying]=useState(false)
+  const [cursorMode,setCursorMode]=useState(false)
+  const [rate,setRate]=useState(()=>matchMedia('(prefers-reduced-motion: reduce)').matches?0:1)
   const [orbitTarget,setOrbitTarget]=useState(()=>new Vector3(-.38,.295,1.31))
   const [loading,setLoading]=useState(false)
   const [failed,setFailed]=useState(false)
@@ -262,6 +264,7 @@ export default function Stage({locked,onReady,clockOpen,onCloseClock}:StageProps
   function finish(target?:Vector3){
     if(target)setOrbitTarget(target)
     setPlaying(false)
+    setCursorMode(false)
     setLoading(false)
     report('')
   }
@@ -271,7 +274,11 @@ export default function Stage({locked,onReady,clockOpen,onCloseClock}:StageProps
   }
   useEffect(()=>{
     if(!playing&&!loading)return
-    function escape(e:KeyboardEvent){if(e.key==='Escape')exit()}
+    function escape(e:KeyboardEvent){
+      if(e.key==='Escape')exit()
+      if(e.code==='KeyF' && playing && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey)
+        setCursorMode(value=>!value)
+    }
     window.addEventListener('keydown',escape)
     return ()=>window.removeEventListener('keydown',escape)
   },[playing,loading])
@@ -305,17 +312,33 @@ export default function Stage({locked,onReady,clockOpen,onCloseClock}:StageProps
   }
 
   return <>
-    <Scene orbitTarget={orbitTarget} playing={playing} game={Play && <Play orbitTarget={orbitTarget} playing={playing} command={command.current} finish={finish} report={report} shadowSize={profiles[level].shadow*2} sunPosition={fieldLight}/>} upscale={upscale} level={level} onLevel={manualLevel===null ? setAutoLevel : undefined}
+    <Scene orbitTarget={orbitTarget} playing={playing} game={Play && <Play cursorMode={cursorMode} rate={rate} orbitTarget={orbitTarget} playing={playing} command={command.current} finish={finish} report={report} shadowSize={profiles[level].shadow*2} sunPosition={fieldLight}/>} upscale={upscale} level={level} onLevel={manualLevel===null ? setAutoLevel : undefined}
       locked={locked} onReady={onReady} position={scenePosition}/>
     {hardware && !clockOpen && (playing||loading ? <div className="play-hud">
       <div className="play-strip">
+        {status==='returning'?<strong>Returning to start…</strong>:<>
         {loading?'Loading field…':status?<><strong>{lock} · {target}</strong>
           <span aria-label="Ball inventory">{Array.from({length:4},(_,i)=><i key={i} title={ammo.split(',')[i]} className={ammo.split(',')[i]}/>)}</span>
+          <button aria-pressed={cursorMode} title="Toggle cursor aim (F)" onClick={e=>{
+            setCursorMode(value=>!value)
+            e.currentTarget.blur()
+          }}>Free aim</button>
           <button onClick={()=>{command.current.reset=true}}>Reset</button></>:null}
-        <button onClick={exit}>Exit ↗</button>
+        <button onClick={exit}>Exit ↗</button></>}
       </div>
-      {status&&<div className="play-help">WASD  Drive　 Q / E  Turn　 Drag  Camera　 Scroll  Zoom　 Space  Shoot　 Esc  Exit</div>}
-    </div>:<button className="play-start" onClick={start}>▶　{failed?'Retry':'Play'}</button>)}
+      {status && status!=='returning' && <div className="play-help">WASD  Drive　 Q / E  Turn　 Drag  Camera　 F  {cursorMode?'Auto aim':'Free aim'}　 Space  Shoot　 Esc  Exit</div>}
+    </div>:<>
+      <button className="play-start" onClick={start}>▶　{failed?'Retry':'Play'}</button>
+      <div className="demo-controls" role="group" aria-label="Robot demonstration">
+        <button aria-label={rate?'Pause robot':'Resume robot'} onClick={()=>setRate(rate?0:1)}>
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d={rate?'M3 2h3v12H3zm7 0h3v12h-3z':'M3 2l11 6-11 6z'}/>
+          </svg>
+        </button>
+        <button aria-label="Slow motion" aria-pressed={rate===.25}
+          onClick={()=>setRate(rate===.25?1:.25)}>{rate===.25?'0.25×':'1×'}</button>
+      </div>
+    </>)}
     {clockOpen && <div className="scene-clock" role="group" aria-label="Scene settings"
       onKeyDown={event=>{ if(event.key==='Escape') close() }}>
       <label htmlFor="scene-time">Time of day</label>
